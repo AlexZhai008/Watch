@@ -1,0 +1,536 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { ContactShadows, Environment } from '@react-three/drei';
+import * as THREE from 'three';
+import type {
+  AssetStatus,
+  CameraPresetId,
+  KinematicsConfig,
+  KinematicsState,
+  LayerVisibility,
+  PlaybackSpeed,
+  StudioTheme,
+  WatchAssetMode,
+} from '../types/horology';
+import { DEFAULT_SHOWCASE_TIME_SEC, solveCalibre2160 } from '../engine/kinematics';
+import { TourbillonAssembly } from './TourbillonAssembly';
+
+interface CameraPresetPose {
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+function isFullWatchMode(mode: WatchAssetMode): boolean {
+  return mode === 'phase2' || mode === 'phase3';
+}
+
+function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<CameraPresetId, CameraPresetPose> {
+  // CAD Y (-7.800 mm for 6 o'clock) maps to Three.js Z = -Y_cad (+7.800 mm)
+  const tz = -tourbillonCadY;
+
+  if (isFullWatchMode(mode)) {
+    return {
+      dial: {
+        position: [0, 118, 26],
+        target: [0, 2, 3.1],
+      },
+      caseback: {
+        position: [-24, -109, -43],
+        target: [0, 2, 3.1],
+      },
+      profile: {
+        position: [85, 55, 2],
+        target: [2, 2, 0],
+      },
+      movement: {
+        position: [-15, -71, -24],
+        target: [0, 1, 1.7],
+      },
+      macro: {
+        position: [5.1, 31.8, tz + 18.8],
+        target: [0.8, 3.6, tz + 0.45],
+      },
+      escapement: {
+        position: [9.4, 3.4, tz + 5.2],
+        target: [1.5, 1.6, tz - 0.5],
+      },
+      reset: {
+        position: [0, 118, 26],
+        target: [0, 2, 3.1],
+      },
+    };
+  }
+
+  // Phase 1 Core 5-Piece Tourbillon MVP framing
+  return {
+    dial: {
+      position: [10.5, 13.5, 12.8],
+      target: [0, 2.0, 0],
+    },
+    caseback: {
+      position: [8.2, -13.2, 9.6],
+      target: [0, 1.4, 0],
+    },
+    profile: { position: [17, 9, 1], target: [0, 2, 0] },
+    movement: { position: [8, -13, 10], target: [0, 1, 0] },
+    macro: {
+      position: [5.6, 7.6, 7.2],
+      target: [0.9, 2.0, -0.3],
+    },
+    escapement: {
+      position: [9.2, 2.8, 5.2],
+      target: [1.5, 1.5, -0.5],
+    },
+    reset: {
+      position: [10.5, 13.5, 12.8],
+      target: [0, 2.0, 0],
+    },
+  };
+}
+
+interface StudioSceneProps {
+  config: KinematicsConfig;
+  assetMode: WatchAssetMode;
+  theme: StudioTheme;
+  isPlaying: boolean;
+  speed: PlaybackSpeed;
+  syncRealTime: boolean;
+  rotorImpulseNonce: number;
+  explodeAmount: number;
+  layerVisibility: LayerVisibility;
+  transparentWatch: boolean;
+  xrayMode: boolean;
+  activePreset: { id: CameraPresetId; nonce: number } | null;
+  kinematicsRef: React.MutableRefObject<KinematicsState>;
+  onAssetStatusChange: (status: AssetStatus) => void;
+  kinematicsLoadedFromAsset: boolean;
+}
+
+/**
+ * Drives the deterministic Calibre 2160 physics clock + 22K peripheral rotor damped
+ * pendulum/spin dynamics inside R3F's render loop without React re-renders.
+ */
+function KinematicsClockDriver({
+  config,
+  isPlaying,
+  speed,
+  syncRealTime,
+  rotorImpulseNonce,
+  kinematicsRef,
+}: {
+  config: KinematicsConfig;
+  isPlaying: boolean;
+  speed: PlaybackSpeed;
+  syncRealTime: boolean;
+  rotorImpulseNonce: number;
+  kinematicsRef: React.MutableRefObject<KinematicsState>;
+}) {
+  const simTimeRef = useRef(DEFAULT_SHOWCASE_TIME_SEC);
+  const wallElapsedRef = useRef(0);
+  const rotorAngleRef = useRef(Math.PI / 3);
+  const rotorVelRef = useRef(0);
+  const lastImpulseRef = useRef(rotorImpulseNonce);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    if (isPlaying) wallElapsedRef.current += dt;
+
+    // Handle user "拨动自动陀" spin impulse
+    if (rotorImpulseNonce !== lastImpulseRef.current) {
+      lastImpulseRef.current = rotorImpulseNonce;
+      rotorVelRef.current += 15.5;
+    }
+
+    // Damped heavy 22K gold peripheral oscillating weight dynamics (gentle wrist sway + inertia)
+    // Align the counterweight's CAD center (210°) with the lower arc (270°).
+    const wristSwayTarget = Math.PI / 3 + 0.22 * Math.sin(0.55 * wallElapsedRef.current);
+    const gravityK = 3.6;
+    const bearingDamping = 0.88;
+    const angularAccel =
+      -gravityK * Math.sin(rotorAngleRef.current - wristSwayTarget) -
+      bearingDamping * rotorVelRef.current;
+    rotorVelRef.current += angularAccel * dt;
+    rotorAngleRef.current += rotorVelRef.current * dt;
+
+    if (syncRealTime) {
+      const now = new Date();
+      const hours12 = now.getHours() % 12;
+      const wallSeconds =
+        hours12 * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
+      simTimeRef.current = wallSeconds;
+    } else if (isPlaying) {
+      simTimeRef.current += dt * speed;
+    }
+
+    kinematicsRef.current = solveCalibre2160(
+      simTimeRef.current,
+      config,
+      rotorAngleRef.current,
+      rotorVelRef.current,
+    );
+  });
+
+  return null;
+}
+
+/**
+ * Smoothly transitions the camera to requested horological viewpoints
+ * and yields immediately when the user orbits/zooms manually.
+ */
+function CameraRig({
+  activePreset,
+  assetMode,
+  tourbillonCadY,
+}: {
+  activePreset: { id: CameraPresetId; nonce: number } | null;
+  assetMode: WatchAssetMode;
+  tourbillonCadY: number;
+}) {
+  const { camera, gl } = useThree();
+  const presets = useMemo(() => getCameraPresets(assetMode, tourbillonCadY), [assetMode, tourbillonCadY]);
+  const center = useRef(new THREE.Vector3(...presets.dial.target));
+  const goal = useRef({ center: new THREE.Vector3(), q: new THREE.Quaternion(), radius: 0 });
+  const moving = useRef(false);
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    const pose = presets[activePreset?.id ?? 'dial'];
+    const g = goal.current;
+    g.center.set(...pose.target);
+    const eye = new THREE.Vector3(...pose.position);
+    g.radius = eye.distanceTo(g.center);
+    g.q.setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, g.center, new THREE.Vector3(0,1,0)));
+    if (!initialized.current) {
+      center.current.copy(g.center);
+      camera.position.copy(eye);
+      camera.quaternion.copy(g.q);
+      initialized.current = true;
+    } else moving.current = true;
+  }, [camera, presets, activePreset]);
+
+  // Interpolate the orbit, not the chord through the middle of the movement.
+  useFrame((_, delta) => {
+    if (!moving.current) return;
+    const g = goal.current, pivot = center.current;
+    const radius = camera.position.distanceTo(pivot);
+    const done = camera.quaternion.angleTo(g.q) < .0005 &&
+      pivot.distanceTo(g.center) < .005 && Math.abs(radius - g.radius) < .01;
+    const t = done ? 1 : 1 - Math.exp(-10 * delta);
+    pivot.lerp(g.center, t);
+    camera.quaternion.slerp(g.q, t);
+    camera.position.set(0, 0, THREE.MathUtils.lerp(radius, g.radius, t))
+      .applyQuaternion(camera.quaternion).add(pivot);
+    moving.current = !done;
+  });
+
+  useEffect(() => {
+    const el = gl.domElement, pivot = center.current;
+    const oldTouch = el.style.touchAction;
+    el.style.touchAction = 'none';
+    const fingers = new Map<number, THREE.Vector2>();
+    const axis = new THREE.Vector3(), turn = new THREE.Quaternion();
+    const max = isFullWatchMode(assetMode) ? 185 : 48;
+    let mode = 'orbit';
+    function apply(dx: number, dy: number, action: string, scale = 1) {
+      moving.current = false;
+      const radius = camera.position.distanceTo(pivot);
+      const height = Math.max(1, el.clientHeight);
+      if (action === 'pan') {
+        const unit = 2 * radius * Math.tan((camera as THREE.PerspectiveCamera).fov * Math.PI / 360) / height;
+        pivot.add(axis.set(-dx, dy, 0).multiplyScalar(unit).applyQuaternion(camera.quaternion));
+      } else if (action === 'zoom') {
+        scale *= Math.exp(-dy * .008);
+      } else if (dx || dy) {
+        // Screen-local axes stay continuous even with the watch upside down.
+        axis.set(-dy, -dx, 0).normalize();
+        turn.setFromAxisAngle(axis, Math.hypot(dx, dy) * Math.PI / (height * .60));
+        camera.quaternion.multiply(turn).normalize();
+      }
+      camera.position.set(0, 0, THREE.MathUtils.clamp(radius * scale, 5.2, max))
+        .applyQuaternion(camera.quaternion).add(pivot);
+    }
+    function down(e: PointerEvent) {
+      if (e.pointerType !== 'touch' && e.button !== 1 && e.button !== 2) return;
+      e.preventDefault();
+      moving.current = false;
+      el.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY));
+      mode = e.button === 2 || e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
+    }
+    function move(e: PointerEvent) {
+      const p = fingers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (fingers.size === 2) {
+        const other = [...fingers.values()].find(v => v !== p)!;
+        const prev = p.distanceTo(other);
+        p.set(e.clientX, e.clientY);
+        apply(dx/2, dy/2, 'pan', Math.max(1, prev) / Math.max(1, p.distanceTo(other)));
+      } else {
+        p.set(e.clientX, e.clientY);
+        apply(dx, dy, mode);
+      }
+    }
+    function end(e: PointerEvent) { fingers.delete(e.pointerId); }
+    function clear() { fingers.clear(); }
+    function stop(e: Event) { e.preventDefault(); }
+    function wheel(e: WheelEvent) {
+      e.preventDefault();
+      apply(0, 0, 'zoom', Math.exp(e.deltaY * (e.deltaMode === 1 ? .04 : .0013)));
+    }
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('contextmenu', stop);
+    el.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('blur', clear);
+    return () => {
+      el.style.touchAction = oldTouch;
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('lostpointercapture', end);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      el.removeEventListener('contextmenu', stop);
+      el.removeEventListener('wheel', wheel);
+      window.removeEventListener('blur', clear);
+    };
+  }, [camera, gl, assetMode]);
+  return null;
+}
+
+/**
+ * Phase 1 only: Ø12.00 mm Vacheron Constantin dial aperture reference ring
+ * (hidden in Phase 2 where the real CAD dial_plate + dial_tourbillon_ring are rendered).
+ */
+function ApertureReferenceRing({
+  theme,
+  explodeAmount,
+  apertureDiameterMm,
+}: {
+  theme: StudioTheme;
+  explodeAmount: number;
+  apertureDiameterMm: number;
+}) {
+  const radius = apertureDiameterMm * 0.5;
+  const opacity = Math.max(0.08, 1 - explodeAmount * 0.85);
+
+  const ticks = useMemo(() => {
+    return Array.from({ length: 60 }, (_, i) => {
+      const angle = (i / 60) * Math.PI * 2;
+      const isMajor = i % 5 === 0;
+      return {
+        angle,
+        isMajor,
+        r: radius + (isMajor ? 0.58 : 0.45),
+        len: isMajor ? 0.52 : 0.28,
+        w: isMajor ? 0.09 : 0.045,
+      };
+    });
+  }, [radius]);
+
+  const bezelColor = theme === 'dark' ? '#d8a684' : '#c99776';
+  const tickColor = theme === 'dark' ? '#9ea6b5' : '#4a4e57';
+
+  return (
+    <group rotation={[-Math.PI / 2, 0, 0]} position={[0, 3.88, 0]}>
+      <mesh receiveShadow>
+        <torusGeometry args={[radius + 0.14, 0.14, 16, 96]} />
+        <meshPhysicalMaterial
+          color={bezelColor}
+          metalness={1.0}
+          roughness={0.18}
+          clearcoat={0.4}
+          transparent={explodeAmount > 0.01}
+          opacity={opacity}
+        />
+      </mesh>
+      {ticks.map((t, i) => (
+        <mesh
+          key={i}
+          position={[t.r * Math.sin(t.angle), t.r * Math.cos(t.angle), 0.02]}
+          rotation={[0, 0, -t.angle]}
+        >
+          <boxGeometry args={[t.w, t.len, 0.025]} />
+          <meshStandardMaterial
+            color={t.isMajor ? bezelColor : tickColor}
+            metalness={0.85}
+            roughness={0.3}
+            transparent
+            opacity={opacity * (t.isMajor ? 0.85 : 0.45)}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+// Continuous angular gradients avoid reflecting finite card edges in the bezel.
+function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
+  return (
+    <Environment key={theme} resolution={512} frames={1}>
+      <mesh scale={64}>
+        <sphereGeometry args={[1, 48, 32]} />
+        <shaderMaterial side={THREE.BackSide} toneMapped={false}
+          uniforms={{ gain: { value: theme === 'dark' ? 0.48 : 0.39 } }}
+          vertexShader={`varying vec3 dir;
+            void main(){dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
+          fragmentShader={`varying vec3 dir;
+            uniform float gain;
+            float box(vec3 d,vec3 axis,vec3 up,float w,float h){
+              vec3 n=normalize(axis), u=normalize(cross(n,up));
+              vec2 p=vec2(dot(d,u)/w,dot(d,cross(u,n))/h);
+              return smoothstep(0.,.5,dot(n,d))*exp(-dot(p*p,p*p));
+            }
+            void main(){
+              vec3 d=normalize(dir), y=vec3(0,1,0), z=vec3(0,0,1);
+              float a=.095+.055*d.y;
+              a+=3.1*box(d,vec3(.85,.58,.55),y,.38,.69);
+              a+=1.65*box(d,vec3(-1.,.22,-.18),y,.29,.82);
+              a+=1.3*box(d,vec3(.32,1.,-.3),z,.21,.75);
+              a+=1.9*box(d,vec3(-.6,-.68,.6),y,.34,.62);
+              a+=2.3*box(d,vec3(.7,.32,-1.),y,.34,.66);
+              a+=1.4*box(d,vec3(.28,-1.,-.2),z,.23,.80);
+              a+=.85*box(d,vec3(-.48,-1.,-.18),z,.19,.74);
+              gl_FragColor=vec4(vec3(.028)+gain*a*vec3(1.,.985,.965),1.);
+            }`}
+        />
+      </mesh>
+    </Environment>
+  );
+}
+
+export function StudioScene({
+  config,
+  assetMode,
+  theme,
+  isPlaying,
+  speed,
+  syncRealTime,
+  rotorImpulseNonce,
+  explodeAmount,
+  layerVisibility,
+  transparentWatch,
+  xrayMode,
+  activePreset,
+  kinematicsRef,
+  onAssetStatusChange,
+  kinematicsLoadedFromAsset,
+}: StudioSceneProps) {
+  const isDark = theme === 'dark';
+  const isFullWatch = isFullWatchMode(assetMode);
+  const isMobile =
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+
+  const bgColor = isDark ? '#0a0b0f' : '#efede7';
+  const initialPresets = getCameraPresets(assetMode, config.tourbillon_center_mm[1]);
+  const shadowExtent = isFullWatch ? 28 : 11;
+
+  return (
+    <Canvas
+      shadows="percentage"
+      dpr={isMobile ? [1, 1.25] : [1, 1.5]}
+      camera={{
+        fov: 32,
+        near: 0.1,
+        far: 600,
+        position: initialPresets.dial.position,
+      }}
+      gl={{
+        antialias: true,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: isDark ? 1.15 : 1.04,
+      }}
+      className="studio-canvas"
+    >
+      <color attach="background" args={[bgColor]} />
+
+      <HorologyStudioEnvironment theme={theme} />
+
+      <ambientLight intensity={isDark ? 0.24 : 0.52} color={isDark ? '#c9d4e8' : '#ffffff'} />
+
+      <directionalLight
+        position={[24, 38, 22]}
+        intensity={isDark ? 2.15 : 1.75}
+        color="#fff6ea"
+        castShadow
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-near={4}
+        shadow-camera-far={110}
+        shadow-camera-left={-shadowExtent}
+        shadow-camera-right={shadowExtent}
+        shadow-camera-top={shadowExtent}
+        shadow-camera-bottom={-shadowExtent}
+        shadow-bias={-0.0004}
+        shadow-radius={3}
+      />
+
+      <directionalLight
+        position={[-22, 18, -18]}
+        intensity={isDark ? 0.95 : 0.75}
+        color="#cfe3ff"
+      />
+
+      <directionalLight position={[-12, -24, 9]} intensity={1.2} color="#fff5e7"
+        castShadow shadow-mapSize-width={1536} shadow-mapSize-height={1536}
+        shadow-camera-near={1} shadow-camera-far={75}
+        shadow-camera-left={-23} shadow-camera-right={23}
+        shadow-camera-top={23} shadow-camera-bottom={-23}
+        shadow-bias={-0.00015} shadow-normalBias={0.012} />
+
+      <pointLight
+        position={[8, -22, 12]}
+        intensity={isDark ? 26 : 32}
+        distance={80}
+        color="#fff0dd"
+      />
+
+      <KinematicsClockDriver
+        config={config}
+        isPlaying={isPlaying}
+        speed={speed}
+        syncRealTime={syncRealTime}
+        rotorImpulseNonce={rotorImpulseNonce}
+        kinematicsRef={kinematicsRef}
+      />
+
+      <TourbillonAssembly
+        config={config}
+        kinematicsRef={kinematicsRef}
+        explodeAmount={explodeAmount}
+        layerVisibility={layerVisibility}
+        transparentWatch={transparentWatch}
+        xrayMode={xrayMode}
+        onAssetStatusChange={onAssetStatusChange}
+        kinematicsLoadedFromAsset={kinematicsLoadedFromAsset}
+      />
+
+      {!isFullWatch && (
+        <ApertureReferenceRing
+          theme={theme}
+          explodeAmount={explodeAmount}
+          apertureDiameterMm={config.geometry.aperture_diameter_mm}
+        />
+      )}
+
+      {!isFullWatch && <ContactShadows
+        position={[0, -2.6, 0]}
+        opacity={isDark ? 0.42 : 0.26}
+        scale={28}
+        blur={2.4}
+        far={12}
+        color={isDark ? '#020305' : '#4a4337'}
+      />}
+
+      <CameraRig
+        activePreset={activePreset}
+        assetMode={assetMode}
+        tourbillonCadY={config.tourbillon_center_mm[1]}
+      />
+    </Canvas>
+  );
+}

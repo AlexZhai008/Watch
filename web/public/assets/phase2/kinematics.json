@@ -1,0 +1,1137 @@
+{
+  "schema_version": "2.0.0",
+  "phase": "phase2",
+  "asset_paths": {
+    "glb": "/assets/phase2/vc6000t_full.glb",
+    "kinematics_json": "/assets/phase2/kinematics.json",
+    "step_deliverable": "out/phase2/vc6000t_full.step"
+  },
+  "coordinate_convention": {
+    "cad_units": "mm",
+    "glb_units": "mm",
+    "glb_root_node": "vc6000t_full",
+    "glb_root_rotation_xyzw": [
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865475
+    ],
+    "rotation_axis": [
+      0,
+      0,
+      1
+    ],
+    "cw_sign": -1
+  },
+  "tourbillon_center_mm": [
+    0.0,
+    -7.8,
+    0.0
+  ],
+  "caliber": {
+    "brand": "Vacheron Constantin",
+    "model": "Traditionnelle Tourbillon",
+    "reference": "6000T/000R-B346",
+    "caliber": "Calibre 2160",
+    "movement_diameter_mm": 31.0,
+    "movement_thickness_mm": 5.65,
+    "case_diameter_mm": 41.0,
+    "case_thickness_mm": 10.4,
+    "aperture_diameter_mm": 12.0,
+    "frequency_hz": 2.5,
+    "vph": 18000,
+    "beats_per_second": 5.0,
+    "tourbillon_period_s": 60.0,
+    "cage_direction": -1
+  },
+  "gear_ratios": {
+    "fixed_fourth_wheel": 0.0,
+    "tourbillon_cage": 1.0,
+    "escape_wheel": 10.0,
+    "fifth_wheel": -6.0,
+    "fourth_transfer_wheel": 1.0,
+    "third_wheel": -0.13333333333333333,
+    "center_wheel": 0.016666666666666666,
+    "mainspring_barrel": -0.0020833333333333333,
+    "cannon_pinion": 0.016666666666666666,
+    "minute_hand": 0.016666666666666666,
+    "minute_wheel": -0.005555555555555555,
+    "hour_wheel": 0.0013888888888888887,
+    "hour_hand": 0.0013888888888888887
+  },
+  "escapement": {
+    "escape_teeth": 15,
+    "escape_outside_radius_mm": 1.95,
+    "escape_initial_phase_deg": 14.5,
+    "center_distance_fourth_escape_mm": 2.6399999999999997,
+    "center_distance_escape_pallet_mm": 2.25166604983954,
+    "center_distance_balance_pallet_mm": 2.75,
+    "o_balance_xy_mm": [
+      0.0,
+      0.0
+    ],
+    "o_escape_xy_mm": [
+      2.6399999999999997,
+      0.0
+    ],
+    "o_pallet_xy_mm": [
+      1.792064393939394,
+      2.085906327708565
+    ],
+    "escape_step_deg_per_beat": 12.0,
+    "cage_step_deg_per_beat": 1.2,
+    "balance_amplitude_deg": 285.0,
+    "balance_lift_deg": 50.0,
+    "pallet_lift_deg": 10.5,
+    "pallet_rest_angles_deg": [
+      -5.25,
+      5.25
+    ],
+    "lock_ratio": 0.12,
+    "impulse_ratio": 0.72,
+    "drop_ratio": 0.16
+  },
+  "hairspring": {
+    "id": "hairspring",
+    "parent": "tourbillon_cage",
+    "procedural_in_web3d": true,
+    "pivot_mm": [
+      0.0,
+      0.0,
+      2.95
+    ],
+    "inner_radius_mm": 0.55,
+    "outer_radius_mm": 2.35,
+    "turns": 11,
+    "wire_radial_thickness_mm": 0.035,
+    "wire_axial_height_mm": 0.12,
+    "flat_z_range_mm": [
+      2.95,
+      3.07
+    ],
+    "overcoil_z_range_mm": [
+      3.13,
+      3.25
+    ],
+    "overcoil_rise_turns": 0.65,
+    "overcoil_terminal_radius_mm": 1.65,
+    "stud_angle_deg": 90.0,
+    "max_radial_strain": 0.055,
+    "material_id": "hairspring_alloy"
+  },
+  "nodes": [
+    {
+      "id": "fixed_fourth_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        0.0,
+        -7.8,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        0.0,
+        0.35
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -3.2
+      ],
+      "default_material_id": "satin_gold_5n",
+      "material_hint": "satin_gold_5n",
+      "ratio_to_cage": 0.0
+    },
+    {
+      "id": "tourbillon_cage",
+      "parent": "vc6000t_full",
+      "kinematic_role": "cage",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        0.0,
+        -7.8,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        0.0,
+        3.96
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "default_material_id": "brushed_rhodium_steel",
+      "material_hint": "brushed_rhodium_steel",
+      "ratio_to_cage": 1.0
+    },
+    {
+      "id": "escape_wheel",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "escape_wheel",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        2.6399999999999997,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        0.02,
+        2.22
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -1.4
+      ],
+      "default_material_id": "escapement_steel",
+      "material_hint": "escapement_steel",
+      "ratio_to_cage": 10.0
+    },
+    {
+      "id": "pallet_fork",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "pallet_fork",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        1.792064393939394,
+        2.085906327708565,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        0.6,
+        2.22
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        0.8
+      ],
+      "default_material_id": "escapement_steel",
+      "material_hint": "escapement_steel"
+    },
+    {
+      "id": "balance_wheel",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "balance_wheel",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        0.6,
+        4.18
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        2.4
+      ],
+      "default_material_id": "satin_gold_5n",
+      "material_hint": "satin_gold_5n"
+    },
+    {
+      "id": "hairspring",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "hairspring_procedural",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        2.95,
+        3.25
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        3.6
+      ],
+      "default_material_id": "hairspring_alloy",
+      "material_hint": "hairspring_alloy"
+    },
+    {
+      "id": "upper_bridge",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "tourbillon",
+      "layer_group": "tourbillon",
+      "pivot_mm": [
+        0.0,
+        -7.8,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        4.05,
+        4.58
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        5.2
+      ],
+      "default_material_id": "black_polished_steel",
+      "material_hint": "black_polished_steel"
+    },
+    {
+      "id": "mainspring_barrel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        0.0,
+        7.0200000000000005,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.42,
+        2.35
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -4.2
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": -0.0020833333333333333
+    },
+    {
+      "id": "center_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.86,
+        3.58
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -2.2
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": 0.016666666666666666
+    },
+    {
+      "id": "third_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        4.109393750136313,
+        1.1783496961176714,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.84,
+        2.88
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -2.2
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": -0.13333333333333333
+    },
+    {
+      "id": "fourth_transfer_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        7.125802197040256,
+        -1.1736505337816663,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.84,
+        2.88
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -2.2
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": 1.0
+    },
+    {
+      "id": "fifth_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        5.513099857491028,
+        -4.081367191919533,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.84,
+        2.88
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -2.2
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": -6.0
+    },
+    {
+      "id": "cannon_pinion",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        3.65,
+        6.18
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        5.8
+      ],
+      "default_material_id": "escapement_steel",
+      "material_hint": "escapement_steel",
+      "ratio_to_cage": 0.016666666666666666
+    },
+    {
+      "id": "minute_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        -2.4941531628991833,
+        1.4399999999999997,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        3.65,
+        4.4
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        5.8
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": -0.005555555555555555
+    },
+    {
+      "id": "hour_wheel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "gear",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        4.1,
+        5.8
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        5.8
+      ],
+      "default_material_id": "satin_brass",
+      "material_hint": "satin_brass",
+      "ratio_to_cage": 0.0013888888888888887
+    },
+    {
+      "id": "keyless_works",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "gear_train",
+      "layer_group": "gear_train",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.42,
+        2.75
+      ],
+      "explode_vector_mm": [
+        4.5,
+        0.0,
+        1.2
+      ],
+      "default_material_id": "escapement_steel",
+      "material_hint": "escapement_steel"
+    },
+    {
+      "id": "peripheral_rotor",
+      "parent": "vc6000t_full",
+      "kinematic_role": "peripheral_rotor",
+      "layer": "peripheral_rotor",
+      "layer_group": "peripheral_rotor",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.95,
+        0.35
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -10.5
+      ],
+      "default_material_id": "gold_22k_rotor",
+      "material_hint": "gold_22k_rotor"
+    },
+    {
+      "id": "rotor_support",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "peripheral_rotor",
+      "layer_group": "peripheral_rotor",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        0.04,
+        2.55
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        2.2
+      ],
+      "default_material_id": "synthetic_ruby",
+      "material_hint": "synthetic_ruby"
+    },
+    {
+      "id": "mainplate",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "plates_bridges",
+      "layer_group": "plates_bridges",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -0.52,
+        4.05
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        2.2
+      ],
+      "default_material_id": "perlage",
+      "material_hint": "perlage"
+    },
+    {
+      "id": "bridges",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "plates_bridges",
+      "layer_group": "plates_bridges",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -1.1,
+        3.4
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -7.2
+      ],
+      "default_material_id": "cotes_de_geneve",
+      "material_hint": "cotes_de_geneve"
+    },
+    {
+      "id": "dial",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "dial_hands",
+      "layer_group": "dial_hands",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        4.72,
+        5.46
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        9.2
+      ],
+      "default_material_id": "silver_opaline_dial",
+      "material_hint": "silver_opaline_dial"
+    },
+    {
+      "id": "hour_hand",
+      "parent": "vc6000t_full",
+      "kinematic_role": "hour_hand",
+      "layer": "dial_hands",
+      "layer_group": "dial_hands",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        5.58,
+        5.86
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        11.6
+      ],
+      "default_material_id": "pink_gold_5n_polished",
+      "material_hint": "pink_gold_5n_polished",
+      "ratio_to_cage": 0.0013888888888888887
+    },
+    {
+      "id": "minute_hand",
+      "parent": "vc6000t_full",
+      "kinematic_role": "minute_hand",
+      "layer": "dial_hands",
+      "layer_group": "dial_hands",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        6.0,
+        6.28
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        13.4
+      ],
+      "default_material_id": "pink_gold_5n_polished",
+      "material_hint": "pink_gold_5n_polished",
+      "ratio_to_cage": 0.016666666666666666
+    },
+    {
+      "id": "case_midcase",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "case_crystal",
+      "layer_group": "case_crystal",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -2.24,
+        5.15
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "default_material_id": "pink_gold_5n_polished",
+      "material_hint": "pink_gold_5n_polished"
+    },
+    {
+      "id": "case_bezel",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "case_crystal",
+      "layer_group": "case_crystal",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        5.15,
+        7.05
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        15.6
+      ],
+      "default_material_id": "pink_gold_5n_polished",
+      "material_hint": "pink_gold_5n_polished"
+    },
+    {
+      "id": "case_caseback",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "case_crystal",
+      "layer_group": "case_crystal",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -2.85,
+        -0.95
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -14.5
+      ],
+      "default_material_id": "pink_gold_5n_polished",
+      "material_hint": "pink_gold_5n_polished"
+    },
+    {
+      "id": "case_crown",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "case_crystal",
+      "layer_group": "case_crystal",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -1.05,
+        4.75
+      ],
+      "explode_vector_mm": [
+        6.5,
+        0.0,
+        0.0
+      ],
+      "default_material_id": "pink_gold_5n_polished",
+      "material_hint": "pink_gold_5n_polished"
+    },
+    {
+      "id": "crystal_front",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "case_crystal",
+      "layer_group": "case_crystal",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        6.25,
+        7.55
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        18.8
+      ],
+      "default_material_id": "sapphire_crystal",
+      "material_hint": "sapphire_crystal"
+    },
+    {
+      "id": "crystal_back",
+      "parent": "vc6000t_full",
+      "kinematic_role": "static",
+      "layer": "case_crystal",
+      "layer_group": "case_crystal",
+      "pivot_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "z_range_mm": [
+        -2.65,
+        -1.85
+      ],
+      "explode_vector_mm": [
+        0.0,
+        0.0,
+        -18.0
+      ],
+      "default_material_id": "sapphire_crystal",
+      "material_hint": "sapphire_crystal"
+    }
+  ],
+  "material_prefix_rules": {
+    "ruby_": "synthetic_ruby",
+    "blued_": "blued_steel",
+    "upper_bridge_chaton": "satin_gold_5n",
+    "upper_bridge_screws": "black_polished_steel",
+    "upper_bridge_": "black_polished_steel",
+    "bridge_gold_chatons": "satin_gold_5n",
+    "bridge_steel_screws": "black_polished_steel",
+    "bridge_": "cotes_de_geneve",
+    "mainplate": "perlage",
+    "cage_peripheral_": "satin_gold_5n",
+    "cage_": "brushed_rhodium_steel",
+    "fixed_fourth_": "satin_gold_5n",
+    "balance_wheel_": "satin_gold_5n",
+    "balance_staff_": "escapement_steel",
+    "escape_": "escapement_steel",
+    "pallet_": "escapement_steel",
+    "hairspring_": "hairspring_alloy",
+    "rotor_gold_": "gold_22k_rotor",
+    "rotor_carrier_": "brushed_rhodium_steel",
+    "rotor_support_": "escapement_steel",
+    "barrel_drum": "satin_brass",
+    "barrel_ratchet_": "brushed_rhodium_steel",
+    "center_wheel_": "satin_brass",
+    "center_pinion_": "escapement_steel",
+    "third_wheel_": "satin_brass",
+    "third_pinion_": "escapement_steel",
+    "fourth_wheel_": "satin_brass",
+    "fourth_pinion_": "escapement_steel",
+    "fifth_wheel_": "satin_brass",
+    "fifth_pinion_": "escapement_steel",
+    "cannon_pinion_": "escapement_steel",
+    "minute_wheel_": "satin_brass",
+    "hour_wheel_": "satin_brass",
+    "keyless_": "escapement_steel",
+    "dial_plate": "silver_opaline_dial",
+    "dial_tourbillon_ring": "pink_gold_5n_polished",
+    "dial_indices": "pink_gold_5n_polished",
+    "hour_hand": "pink_gold_5n_polished",
+    "minute_hand": "pink_gold_5n_polished",
+    "case_": "pink_gold_5n_polished",
+    "crystal_": "sapphire_crystal"
+  }
+}

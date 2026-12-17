@@ -1,0 +1,638 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal, useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type {
+  AssetStatus,
+  KinematicsConfig,
+  KinematicsState,
+  LayerGroupKey,
+  LayerVisibility,
+  Vec3Tuple,
+  WatchAssetMode,
+} from '../types/horology';
+import { getNodeRotationRad, resolveLayerGroup } from '../engine/kinematics';
+import {
+  createHorologyMaterialSet,
+  ensurePlanarHorologyUVs,
+  resolveMaterialKey,
+  type HorologyMaterialKey,
+} from '../materials/horologyMaterials';
+import { Hairspring } from './Hairspring';
+import {
+  FallbackBalanceWheel,
+  FallbackEscapeWheel,
+  FallbackFixedFourthWheel,
+  FallbackPalletFork,
+  FallbackTourbillonCage,
+  FallbackUpperBridge,
+} from './ProceduralFallbackParts';
+
+interface TourbillonAssemblyProps {
+  config: KinematicsConfig;
+  kinematicsRef: React.MutableRefObject<KinematicsState>;
+  explodeAmount: number;
+  layerVisibility: LayerVisibility;
+  transparentWatch: boolean;
+  xrayMode: boolean;
+  onAssetStatusChange: (status: AssetStatus) => void;
+  kinematicsLoadedFromAsset: boolean;
+}
+
+interface BoundKinematicNode {
+  id: string;
+  object: THREE.Object3D;
+  basePosition: THREE.Vector3;
+  baseRotationZ: number;
+  explodeVector: Vec3Tuple;
+  rotateEnabled: boolean;
+}
+
+// On this surface of revolution the azimuthal component of the normal is zero.
+// Keep Blender's profile slopes and split edges, including the sapphire seat.
+function alignBezelNormals(geometry: THREE.BufferGeometry) {
+  const pos = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  if (!normal) return;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    const scale = (x * normal.getX(i) + y * normal.getY(i)) / (x*x + y*y);
+    v.set(x * scale, y * scale, normal.getZ(i)).normalize();
+    normal.setXYZ(i, v.x, v.y, v.z);
+  }
+  normal.needsUpdate = true;
+}
+
+interface BoundMeshRecord {
+  nodeId: string;
+  mesh: THREE.Mesh;
+  materialKey: HorologyMaterialKey;
+  layerGroup: LayerGroupKey;
+  aoBoundMaterial: THREE.MeshPhysicalMaterial | null;
+}
+
+interface LoadedWatchScene {
+  mode: WatchAssetMode;
+  sceneRoot: THREE.Object3D;
+  needsRootZUpRotation: boolean;
+  cageAnchor: THREE.Object3D | null;
+  boundNodes: BoundKinematicNode[];
+  boundMeshes: BoundMeshRecord[];
+  clonedMaterials: THREE.Material[];
+  meshCount: number;
+}
+
+/** Fallback explode vectors per layer group for Phase 2 parts without explicit JSON vectors */
+const DEFAULT_GROUP_EXPLODE: Record<LayerGroupKey, Vec3Tuple> = {
+  case_crystal: [0, 0, 12.0],
+  dial_hands: [0, 0, 9.5],
+  peripheral_rotor: [0, 0, -9.0],
+  plates_bridges: [0, 0, -5.0],
+  gear_train: [0, 0, -2.0],
+  tourbillon: [0, 0, 0.0],
+};
+
+function isHairspringName(name: string): boolean {
+  const n = name.toLowerCase();
+  return n.includes('hairspring') || n.includes('balance_spring');
+}
+
+function defaultExplodeForNode(id: string, group: LayerGroupKey): Vec3Tuple {
+  const n = id.toLowerCase();
+  if (n.includes('crystal_front')) return [0, 0, 15.5];
+  if (n.includes('case_bezel')) return [0, 0, 13.0];
+  if (n.includes('minute_hand')) return [0, 0, 11.2];
+  if (n.includes('hour_hand')) return [0, 0, 10.2];
+  if (n.startsWith('dial')) return [0, 0, 8.6];
+  if (n.includes('case_midcase') || n.includes('case_crown')) return [0, 0, 0.0];
+  if (n.includes('crystal_back')) return [0, 0, -14.5];
+  if (n.includes('case_caseback')) return [0, 0, -12.0];
+  if (n.includes('peripheral_rotor') || n.includes('rotor')) return [0, 0, -9.0];
+  if (n.includes('upper_bridge')) return [0, 0, 6.8];
+  if (n.includes('lower_bridge') || n.includes('train_bridge') || n.includes('barrel_bridge')) {
+    return [0, 0, -6.2];
+  }
+  if (n.includes('mainplate')) return [0, 0, 2.8];
+  return DEFAULT_GROUP_EXPLODE[group];
+}
+
+async function checkAssetExists(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+    const ct = res.headers.get('content-type') ?? '';
+    return res.ok && !ct.includes('text/html');
+  } catch {
+    return false;
+  }
+}
+
+export function TourbillonAssembly({
+  config,
+  kinematicsRef,
+  explodeAmount,
+  layerVisibility,
+  transparentWatch,
+  xrayMode,
+  onAssetStatusChange,
+  kinematicsLoadedFromAsset,
+}: TourbillonAssemblyProps) {
+  const materialSet = useMemo(() => createHorologyMaterialSet(), []);
+  const [loadedScene, setLoadedScene] = useState<LoadedWatchScene | null>(null);
+
+  // Refs for root vertical re-centering + live breathing hairspring explode
+  const stageRootRef = useRef<THREE.Group>(null);
+  const hairspringPortalGroupRef = useRef<THREE.Group>(null);
+  const smoothedExplodeRef = useRef(0);
+
+  // Refs used only when falling back to procedural Phase 1 preview (no GLB)
+  const fbFixed4thRef = useRef<THREE.Group>(null);
+  const fbCageRootRef = useRef<THREE.Group>(null);
+  const fbEscapeRef = useRef<THREE.Group>(null);
+  const fbPalletRef = useRef<THREE.Group>(null);
+  const fbBalanceRef = useRef<THREE.Group>(null);
+  const fbHairspringRef = useRef<THREE.Group>(null);
+  const fbBridgeRef = useRef<THREE.Group>(null);
+
+  useEffect(() => {
+    return () => {
+      materialSet.dispose();
+    };
+  }, [materialSet]);
+
+  // Dispose cloned Cycles-AO materials whenever loadedScene changes or unmounts
+  useEffect(() => {
+    return () => {
+      if (loadedScene) {
+        for (const m of loadedScene.clonedMaterials) {
+          if (m instanceof THREE.MeshPhysicalMaterial) m.aoMap?.dispose();
+          m.dispose();
+        }
+      }
+    };
+  }, [loadedScene]);
+
+  // Load Phase 3 Cycles-baked master GLB first, falling back to Phase 2 -> Phase 1 -> procedural
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadWatchGlb() {
+      const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
+        {
+          url: '/assets/phase3/vc6000t_master.glb',
+          mode: 'phase3',
+          label: 'Ref. 6000T · Cycles AO',
+        },
+        {
+          url: '/assets/phase2/vc6000t_full.glb',
+          mode: 'phase2',
+          label: 'Ref. 6000T Full CAD GLB (1:1 mm)',
+        },
+        {
+          url: '/assets/phase1/tourbillon_mvp.glb',
+          mode: 'phase1',
+          label: 'Cal. 2160 Tourbillon GLB (1:1 mm)',
+        },
+      ];
+
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      for (const chosen of candidates) {
+        if (cancelled) return;
+        if (!(await checkAssetExists(chosen.url))) continue;
+        try {
+          const gltf = await loader.loadAsync(chosen.url);
+          if (cancelled) return;
+          const root = gltf.scene;
+          root.updateMatrixWorld(true);
+
+          // Check if GLB already carries the -90 deg X Z-up -> Y-up root quaternion
+          const firstChild = root.children[0];
+          const hasBakedZUp =
+            firstChild !== undefined && Math.abs(Math.abs(firstChild.quaternion.x) - Math.SQRT1_2) < 0.05;
+
+          const boundNodes: BoundKinematicNode[] = [];
+          const boundMeshes: BoundMeshRecord[] = [];
+          const clonedMaterials: THREE.Material[] = [];
+          const boundNodeIds = new Set<string>();
+
+          // Helper to find closest meaningful ancestor name (ignoring generic mesh_0 / root names)
+          const rootNames = new Set([
+            '',
+            'scene',
+            'cal2160_phase1',
+            'vc6000t_full',
+            'cal2160_full',
+            'watch_root',
+          ]);
+
+          const findOwnerSpec = (obj: THREE.Object3D): { nodeId: string; layerGroup: LayerGroupKey } => {
+            let cur: THREE.Object3D | null = obj;
+            let fallbackName = obj.name;
+            while (cur) {
+              const nm = cur.name;
+              if (nm && nm in config.nodes) {
+                const spec = config.nodes[nm];
+                return {
+                  nodeId: nm,
+                  layerGroup: spec.layer_group ?? resolveLayerGroup(nm, spec.layer),
+                };
+              }
+              if (nm && !rootNames.has(nm.toLowerCase()) && !/^(mesh|primitive)(_\d+)?$/i.test(nm)) {
+                if (!fallbackName || /^(mesh|primitive)(_\d+)?$/i.test(fallbackName)) {
+                  fallbackName = nm;
+                }
+              }
+              cur = cur.parent;
+            }
+            return {
+              nodeId: fallbackName || 'tourbillon_cage',
+              layerGroup: resolveLayerGroup(fallbackName || 'tourbillon_cage'),
+            };
+          };
+
+          // 1. Bind every named kinematic/explodable node in gltf.scene preserving exact CAD hierarchy
+          root.traverse((obj) => {
+            if (!obj.name || rootNames.has(obj.name.toLowerCase())) return;
+
+            // Hide static CAD hairspring solids (replaced by live breathing procedural Hairspring)
+            if (isHairspringName(obj.name)) {
+              obj.visible = false;
+              return;
+            }
+
+            const spec = config.nodes[obj.name];
+            const isExplicitConfigNode = Boolean(spec);
+            const isKnownMovable =
+              isExplicitConfigNode ||
+              obj.name.toLowerCase() in config.gear_ratios ||
+              obj.name.toLowerCase() === 'peripheral_rotor' ||
+              obj.name.toLowerCase() === 'hour_hand' ||
+              obj.name.toLowerCase() === 'minute_hand';
+
+            const hasExplicitConfigDescendant = (parentObj: THREE.Object3D): boolean => {
+              let found = false;
+              parentObj.traverse((child) => {
+                if (child !== parentObj && child.name && child.name in config.nodes) {
+                  found = true;
+                }
+              });
+              return found;
+            };
+
+            // Bind top-level exterior/dial/bridge parts only when they are not pure wrapper groups
+            // containing individually configured children (prevents double-exploding).
+            const isDirectRootChild =
+              (obj.parent === root || (firstChild !== undefined && obj.parent === firstChild)) &&
+              !hasExplicitConfigDescendant(obj);
+
+            if ((isKnownMovable || isDirectRootChild) && !boundNodeIds.has(obj.name)) {
+              boundNodeIds.add(obj.name);
+              const group = spec?.layer_group ?? resolveLayerGroup(obj.name, spec?.layer);
+              const explodeVec = spec?.explode_vector_mm ?? defaultExplodeForNode(obj.name, group);
+
+              // Determine whether this node rotates dynamically
+              const testRot = getNodeRotationRad(obj.name, kinematicsRef.current, config);
+              boundNodes.push({
+                id: obj.name,
+                object: obj,
+                basePosition: obj.position.clone(),
+                baseRotationZ: obj.rotation.z,
+                explodeVector: explodeVec,
+                rotateEnabled: testRot !== null,
+              });
+            }
+          });
+
+          // 2. Tag every Mesh for PBR materials, planar horology UVs, shadows, and independent layer toggles
+          root.traverse((obj) => {
+            if (!(obj instanceof THREE.Mesh)) return;
+
+            // Skip meshes inside hidden static hairspring subtrees
+            let anc: THREE.Object3D | null = obj;
+            while (anc) {
+              if (isHairspringName(anc.name)) {
+                obj.visible = false;
+                return;
+              }
+              anc = anc.parent;
+            }
+
+            const { nodeId, layerGroup } = findOwnerSpec(obj);
+            if (nodeId === 'case_bezel') alignBezelNormals(obj.geometry);
+            const parentName = obj.parent?.name ?? '';
+            const useOwnName = obj.name && !/^(mesh|primitive)(_\d+)?$/i.test(obj.name);
+            const semanticName = useOwnName ? obj.name : parentName || nodeId;
+
+            const hint = config.nodes[nodeId]?.material_hint;
+            const matKey = resolveMaterialKey(semanticName, hint, config.material_prefix_rules);
+
+            // Inspect incoming GLB material for Blender Cycles-baked occlusionTexture (aoMap)
+            const incomingMatRaw = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+            const incomingAoMap: THREE.Texture | null =
+              incomingMatRaw &&
+              'aoMap' in incomingMatRaw &&
+              (incomingMatRaw as THREE.MeshStandardMaterial).aoMap instanceof THREE.Texture
+                ? (incomingMatRaw as THREE.MeshStandardMaterial).aoMap
+                : null;
+
+            // Generate exact planar XY UVs ONLY on TEXCOORD_0 (uv) — NEVER touching uv1 (Cycles AO)!
+            // All surfaces except the rotational bezel retain Blender split normals.
+            if (obj.geometry instanceof THREE.BufferGeometry) {
+              ensurePlanarHorologyUVs(obj.geometry, matKey, config.geometry.dial_diameter_mm);
+            }
+
+            let aoBoundMaterial: THREE.MeshPhysicalMaterial | null = null;
+            if (incomingAoMap) {
+              const cloned = materialSet.materials[matKey].clone();
+              if (!obj.geometry.getAttribute('uv1') || incomingAoMap.channel !== 1) {
+                throw new Error(`Missing baked UV channel on ${semanticName}`);
+              }
+              cloned.aoMap = incomingAoMap.clone();
+              cloned.aoMap.channel = 1;
+              cloned.aoMapIntensity = matKey === 'silver_opaline_dial' ? 0.85 : 0.94;
+              // Three's glossy specular-occlusion term approaches 1 head-on.
+              // Retain local indirect shadow in the polished screw and jewel sinks.
+              if (cloned.metalness > 0.8) {
+                cloned.onBeforeCompile = (shader) => {
+                  shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <aomap_fragment>',
+                    `#include <aomap_fragment>
+                    #ifdef USE_AOMAP
+                      reflectedLight.indirectSpecular *= mix(1.0, ambientOcclusion, 0.82);
+                    #endif`,
+                  );
+                };
+              }
+              cloned.needsUpdate = true;
+              clonedMaterials.push(cloned);
+              aoBoundMaterial = cloned;
+            }
+
+            // Sapphire crystals must NOT cast dark shadows onto the dial/movement below
+            const isCrystal = matKey === 'sapphire_crystal';
+            obj.castShadow = !isCrystal;
+            obj.receiveShadow = !isCrystal;
+            obj.renderOrder = isCrystal ? 12 : 0;
+
+            boundMeshes.push({
+              nodeId,
+              mesh: obj,
+              materialKey: matKey,
+              layerGroup,
+              aoBoundMaterial,
+            });
+          });
+
+          const cageAnchor = root.getObjectByName('tourbillon_cage') ?? null;
+
+          if (!cancelled) {
+            setLoadedScene({
+              mode: chosen.mode,
+              sceneRoot: root,
+              needsRootZUpRotation: !hasBakedZUp,
+              cageAnchor,
+              boundNodes,
+              boundMeshes,
+              clonedMaterials,
+              meshCount: boundMeshes.length,
+            });
+
+            onAssetStatusChange({
+              mode: chosen.mode,
+              glbLoaded: true,
+              kinematicsLoaded: kinematicsLoadedFromAsset,
+              sourceLabel: chosen.label,
+              meshCount: boundMeshes.length,
+            });
+          }
+          return;
+        } catch (error) {
+          console.warn(`Could not load ${chosen.url}, trying previous revision`, error);
+        }
+      }
+      if (!cancelled) {
+        setLoadedScene(null);
+        onAssetStatusChange({
+          mode: 'procedural', glbLoaded: false, kinematicsLoaded: kinematicsLoadedFromAsset,
+          sourceLabel: 'Procedural Cal. 2160 Preview', meshCount: 0,
+        });
+      }
+    }
+
+    void loadWatchGlb();
+    return () => {
+      cancelled = true;
+    };
+  }, [config, kinematicsLoadedFromAsset, kinematicsRef, onAssetStatusChange]);
+
+  // Apply PBR / X-Ray materials and independent 6-group Layer Visibility to every bound mesh
+  useEffect(() => {
+    if (!loadedScene) return;
+
+    // Transparent shells share source textures but never mutate the opaque PBR materials.
+    const shells: THREE.MeshPhysicalMaterial[] = [];
+    const trainOnly = layerVisibility.gear_train && layerVisibility.tourbillon &&
+      !layerVisibility.case_crystal && !layerVisibility.dial_hands &&
+      !layerVisibility.plates_bridges && !layerVisibility.peripheral_rotor;
+    for (const rec of loadedScene.boundMeshes) {
+      const shell = transparentWatch && !xrayMode &&
+        (rec.layerGroup === 'case_crystal' || rec.layerGroup === 'dial_hands');
+      rec.mesh.visible = layerVisibility[rec.layerGroup] &&
+        !((trainOnly || transparentWatch) && rec.nodeId === 'upper_bridge');
+      const crystal = rec.materialKey === 'sapphire_crystal';
+      rec.mesh.castShadow = rec.mesh.receiveShadow = !crystal && !shell;
+      rec.mesh.renderOrder = crystal ? 12 : 0;
+
+      if (xrayMode) {
+        if (rec.materialKey === 'synthetic_ruby' || rec.materialKey === 'cap_jewel') {
+          rec.mesh.material = materialSet.materials.xray_ruby;
+        } else if (rec.materialKey === 'sapphire_crystal') {
+          rec.mesh.material = materialSet.materials.sapphire_crystal;
+        } else {
+          rec.mesh.material = materialSet.materials.xray_metal;
+        }
+      } else {
+        const original = rec.aoBoundMaterial ?? materialSet.materials[rec.materialKey];
+        if (shell && !crystal) {
+          const glass = original.clone();
+          glass.transparent = true;
+          glass.depthWrite = false;
+          glass.side = THREE.FrontSide;
+          const dial = rec.materialKey === 'silver_opaline_dial';
+          const hand = rec.nodeId === 'minute_hand' || rec.nodeId === 'hour_hand';
+          glass.opacity = dial ? 0.13 : hand ? 0.53 : rec.layerGroup === 'dial_hands' ? 0.72 :
+            rec.nodeId === 'case_caseback' ? 0.14 : 0.38;
+          rec.mesh.renderOrder = dial ? 5 : hand ? 7 : rec.layerGroup === 'dial_hands' ? 6 : 4;
+          rec.mesh.material = glass;
+          shells.push(glass);
+        } else {
+          rec.mesh.material = original;
+        }
+      }
+    }
+    return () => shells.forEach(material => material.dispose());
+  }, [loadedScene, layerVisibility, transparentWatch, xrayMode, materialSet]);
+
+  const getMaterial = useMemo(() => {
+    return (key: HorologyMaterialKey): THREE.Material => {
+      if (xrayMode) {
+        if (key === 'synthetic_ruby') return materialSet.materials.xray_ruby;
+        if (key === 'sapphire_crystal') return materialSet.materials.sapphire_crystal;
+        return materialSet.materials.xray_metal;
+      }
+      return materialSet.materials[key];
+    };
+  }, [xrayMode, materialSet]);
+
+  const hairspringExplodeVec = config.nodes.hairspring?.explode_vector_mm ?? [0, 0, 5.2];
+
+  // Drive real-time full-watch kinematics + smooth exploded-view interpolation inside useFrame
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    smoothedExplodeRef.current = THREE.MathUtils.damp(
+      smoothedExplodeRef.current,
+      explodeAmount,
+      7.5,
+      dt,
+    );
+    const rawExplode = smoothedExplodeRef.current;
+    const isFullWatch = loadedScene?.mode === 'phase2' || loadedScene?.mode === 'phase3';
+    const e = rawExplode * (isFullWatch ? 0.78 : 0.68);
+    const state = kinematicsRef.current;
+
+    if (stageRootRef.current) {
+      stageRootRef.current.position.y = -rawExplode * (isFullWatch ? 0.6 : 1.4);
+    }
+
+    if (loadedScene) {
+      for (const node of loadedScene.boundNodes) {
+        // 1. Apply exact local Z rotation around the CAD part's own pivot axis
+        if (node.rotateEnabled) {
+          const rotRad = getNodeRotationRad(node.id, state, config);
+          if (rotRad !== null) {
+            node.object.rotation.z = node.baseRotationZ + rotRad;
+          }
+        }
+
+        // 2. Apply smooth exploded offset along CAD explode_vector_mm
+        const [ex, ey, ez] = node.explodeVector;
+        node.object.position.set(
+          node.basePosition.x + ex * e,
+          node.basePosition.y + ey * e,
+          node.basePosition.z + ez * e,
+        );
+      }
+
+      if (hairspringPortalGroupRef.current) {
+        hairspringPortalGroupRef.current.position.set(
+          hairspringExplodeVec[0] * e,
+          hairspringExplodeVec[1] * e,
+          hairspringExplodeVec[2] * e,
+        );
+      }
+      return;
+    }
+
+    // Procedural Phase 1 fallback animation when no GLB exists
+    if (fbFixed4thRef.current) fbFixed4thRef.current.position.set(0, 0, -4.5 * e);
+    if (fbCageRootRef.current) fbCageRootRef.current.rotation.z = state.cageAngleRad;
+    if (fbEscapeRef.current) {
+      fbEscapeRef.current.rotation.z = state.escapeWheelRelRad;
+      fbEscapeRef.current.position.set(
+        config.geometry.escape_center_mm[0],
+        config.geometry.escape_center_mm[1],
+        -1.8 * e,
+      );
+    }
+    if (fbPalletRef.current) {
+      fbPalletRef.current.rotation.z = state.palletAngleRad;
+      fbPalletRef.current.position.set(
+        config.geometry.pallet_center_mm[0],
+        config.geometry.pallet_center_mm[1],
+        0.9 * e,
+      );
+    }
+    if (fbBalanceRef.current) {
+      fbBalanceRef.current.rotation.z = state.balanceAngleRad;
+      fbBalanceRef.current.position.set(0, 0, 3.2 * e);
+    }
+    if (fbHairspringRef.current) fbHairspringRef.current.position.set(0, 0, 5.2 * e);
+    if (fbBridgeRef.current) fbBridgeRef.current.position.set(0, 0, 7.8 * e);
+  });
+
+  if (loadedScene) {
+    const rootRot: [number, number, number] = loadedScene.needsRootZUpRotation
+      ? [-Math.PI / 2, 0, 0]
+      : [0, 0, 0];
+
+    return (
+      <group ref={stageRootRef} name="vc6000t_stage_root">
+        <group rotation={rootRot}>
+          <primitive object={loadedScene.sceneRoot} />
+        </group>
+
+        {/* Mount live breathing Breguet-overcoil Hairspring directly inside tourbillon_cage */}
+        {loadedScene.cageAnchor &&
+          createPortal(
+            <group ref={hairspringPortalGroupRef} name="hairspring_live_portal">
+              <Hairspring
+                config={config}
+                kinematicsRef={kinematicsRef}
+                material={getMaterial('hairspring_alloy')}
+                colletMaterial={getMaterial('pink_gold_5n')}
+                studMaterial={getMaterial('brushed_rhodium')}
+                visible={layerVisibility.tourbillon}
+              />
+            </group>,
+            loadedScene.cageAnchor,
+          )}
+      </group>
+    );
+  }
+
+  // Graceful Procedural Phase 1 Preview Fallback
+  return (
+    <group ref={stageRootRef} name="calibre_2160_procedural_root">
+      <group rotation={[-Math.PI / 2, 0, 0]}>
+        <group ref={fbFixed4thRef} visible={layerVisibility.gear_train}>
+          <FallbackFixedFourthWheel getMaterial={getMaterial} />
+        </group>
+
+        <group ref={fbCageRootRef} visible={layerVisibility.tourbillon}>
+          <FallbackTourbillonCage getMaterial={getMaterial} />
+          <group
+            ref={fbEscapeRef}
+            position={[config.geometry.escape_center_mm[0], config.geometry.escape_center_mm[1], 0]}
+          >
+            <FallbackEscapeWheel getMaterial={getMaterial} />
+          </group>
+          <group
+            ref={fbPalletRef}
+            position={[config.geometry.pallet_center_mm[0], config.geometry.pallet_center_mm[1], 0]}
+          >
+            <FallbackPalletFork getMaterial={getMaterial} config={config} />
+          </group>
+          <group ref={fbBalanceRef}>
+            <FallbackBalanceWheel getMaterial={getMaterial} config={config} />
+          </group>
+          <group ref={fbHairspringRef}>
+            <Hairspring
+              config={config}
+              kinematicsRef={kinematicsRef}
+              material={getMaterial('hairspring_alloy')}
+              colletMaterial={getMaterial('pink_gold_5n')}
+              studMaterial={getMaterial('brushed_rhodium')}
+              visible={layerVisibility.tourbillon}
+            />
+          </group>
+        </group>
+
+        <group ref={fbBridgeRef} visible={layerVisibility.plates_bridges}>
+          <FallbackUpperBridge getMaterial={getMaterial} />
+        </group>
+      </group>
+    </group>
+  );
+}

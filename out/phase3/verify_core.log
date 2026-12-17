@@ -1,0 +1,72 @@
+=================================================================
+  Independent Phase 1 CAD & Kinematic Verification (Calibre 2160)
+=================================================================
+
+=== [1/5] B-Rep Validity & Volume Audit ===
+  [OK] fixed_fourth_wheel.fixed_fourth_wheel_body  valid=True  vol=  3.5220 mm^3
+  [OK] tourbillon_cage.cage_lower_carriage      valid=True  vol= 11.2679 mm^3
+  [OK] tourbillon_cage.cage_peripheral_ring     valid=True  vol=  5.2750 mm^3
+  [OK] tourbillon_cage.cage_pillars             valid=True  vol=  1.5803 mm^3
+  [OK] tourbillon_cage.cage_sub_bridge          valid=True  vol=  0.4220 mm^3
+  [OK] tourbillon_cage.cage_upper_maltese       valid=True  vol=  7.3753 mm^3
+  [OK] tourbillon_cage.blued_screw              valid=True  vol=  0.0336 mm^3
+  [OK] tourbillon_cage.ruby_cage_jewels         valid=True  vol=  0.2866 mm^3
+  [OK] escape_wheel.escape_wheel_body        valid=True  vol=  0.8095 mm^3
+  [OK] escape_wheel.escape_pinion_arbor      valid=True  vol=  0.1230 mm^3
+  [OK] pallet_fork.pallet_fork_body         valid=True  vol=  0.2869 mm^3
+  [OK] pallet_fork.ruby_pallet_entry        valid=True  vol=  0.0084 mm^3
+  [OK] pallet_fork.ruby_pallet_exit         valid=True  vol=  0.0084 mm^3
+  [OK] balance_wheel.balance_wheel_rim        valid=True  vol=  8.7842 mm^3
+  [OK] balance_wheel.balance_staff_rollers    valid=True  vol=  0.4066 mm^3
+  [OK] balance_wheel.ruby_impulse_jewel       valid=True  vol=  0.0023 mm^3
+  [OK] hairspring.hairspring_coil          valid=True  vol=  0.4397 mm^3
+  [OK] upper_bridge.upper_bridge_bar         valid=True  vol=  5.5162 mm^3
+  [OK] upper_bridge.upper_bridge_chaton      valid=True  vol=  0.1171 mm^3
+  [OK] upper_bridge.ruby_upper_cap_jewel     valid=True  vol=  0.2281 mm^3
+  [OK] upper_bridge.upper_bridge_screws      valid=True  vol=  0.0629 mm^3
+Result: 21/21 solids valid.
+
+=== [2/5] STEP Round-Trip Verification ===
+  Imported tourbillon_mvp.step in 12.00 s (16851.1 KB)
+  Solid count: 28 (expected >= 21)
+  Bounding box: X=[-6.800, 6.800] (13.600 mm), Y=[-5.793, 5.793] (11.586 mm), Z=[0.000, 4.590] (4.590 mm)
+
+=== [3/5] Parametric Invariants & Pivot Concentricity ===
+  [OK] a_4_ep           = 2.640000 (target 2.640000, err=4.44e-16)
+  [OK] L_ep             = 2.251666 (target 2.251666, err=0.00e+00)
+  [OK] L_bp             = 2.750000 (target 2.750000, err=0.00e+00)
+  [OK] planetary_ratio  = 10.000000 (target 10.000000, err=0.00e+00)
+  [OK] centroid fixed_fourth_wheel.fixed_fourth_wheel_body  XY=(-0.000000, +0.000000) r=0.000000 mm
+  [OK] centroid tourbillon_cage.cage_peripheral_ring     XY=(-0.000000, +0.000000) r=0.000000 mm
+  [OK] centroid tourbillon_cage.cage_pillars             XY=(+0.000000, +0.000000) r=0.000000 mm
+  [OK] centroid escape_wheel.escape_wheel_body        XY=(-0.000000, +0.000000) r=0.000000 mm
+  [OK] centroid escape_wheel.escape_pinion_arbor      XY=(-0.000000, -0.000000) r=0.000000 mm
+  [OK] centroid balance_wheel.balance_wheel_rim        XY=(-0.000000, -0.000000) r=0.000000 mm
+
+=== [4/5] Full 36-Step Kinematic Sweep & 24-Position Cage Revolution Audit ===
+  [A] 36-phase full 2-beat escapement & balance sweep (t = 0 .. 0.400 s)...
+      progress: 6/36 phases (10.1 s)
+      progress: 12/36 phases (18.5 s)
+      progress: 18/36 phases (26.9 s)
+      progress: 24/36 phases (35.9 s)
+      progress: 30/36 phases (48.1 s)
+      progress: 36/36 phases (94.7 s)
+  [B] 24-position full-revolution cage sweep (0 .. 345 deg every 15 deg, planetary 10:1)...
+  Completed sweep in 141.48 s.
+  AABB-checked inter-group pairs: 35 | Max intersection volume: 0.000000000 mm^3
+  [PASS] ZERO inter-group interference (< 1e-6 mm^3) across all sweep phases!
+
+=== [5/5] GLB & Kinematics JSON Contract Alignment ===
+  GLB file: D:\Antigravity\Watch\web\public\assets\phase1\tourbillon_mvp.glb (1.35 MB, 29 nodes, 21 meshes)
+  Root 'cal2160_phase1' rotation err=0.00e+00 (actual=[-0.7071067811865475, 0.0, 0.0, 0.7071067811865475])
+  [OK] Node fixed_fourth_wheel   glb_t=[0.0, 0.0, 0.0] vs json_pivot=[0.0, 0.0, 0.0]
+  [OK] Node tourbillon_cage      glb_t=[0.0, 0.0, 0.0] vs json_pivot=[0.0, 0.0, 0.0]
+  [OK] Node escape_wheel         glb_t=[2.64, 0.0, 0.0] vs json_pivot=[2.64, 0.0, 0.0]
+  [OK] Node pallet_fork          glb_t=[1.792064, 2.085906, 0.0] vs json_pivot=[1.792064, 2.085906, 0.0]
+  [OK] Node balance_wheel        glb_t=[0.0, 0.0, 0.0] vs json_pivot=[0.0, 0.0, 0.0]
+  [OK] Node hairspring           glb_t=[0.0, 0.0, 0.0] vs json_pivot=[0.0, 0.0, 0.0]
+  [OK] Node upper_bridge         glb_t=[0.0, 0.0, 0.0] vs json_pivot=[0.0, 0.0, 0.0]
+
+=================================================================
+  VERDICT: PASS (0 issue(s))
+=================================================================

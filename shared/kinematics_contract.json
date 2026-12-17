@@ -1,0 +1,273 @@
+{
+  "$schema_version": "1.0.0",
+  "description": "Single-source-of-truth contract between CAD exporter (build123d -> web/public/assets/phase1/tourbillon_mvp.glb + kinematics.json) and Web3D runtime (Three.js / R3F).",
+  "asset_paths": {
+    "glb": "/assets/phase1/tourbillon_mvp.glb",
+    "kinematics_json": "/assets/phase1/kinematics.json",
+    "step_deliverable": "out/phase1/tourbillon_mvp.step"
+  },
+  "coordinate_convention": {
+    "cad_units": "mm",
+    "glb_units": "mm",
+    "glb_export_note": "Export with build123d export_gltf(..., unit=Unit.M, binary=True) so 1.0 GLB unit == 1.0 mm directly in Three.js with no 1000x scaling loss.",
+    "glb_root_node": "cal2160_phase1",
+    "glb_root_rotation_xyzw": [-0.7071067811865475, 0.0, 0.0, 0.7071067811865475],
+    "local_frame_rule": "Under glb_root_node, every kinematic node uses pure CAD Z-up mm coordinates (+Z toward dial, -Z toward caseback). Each rotating node's geometry MUST be authored around its own local rotation axis (x=0, y=0) so setting Three.js Object3D.rotation.z produces zero radial wobble. Its placement within its parent is its exact pivot_mm.",
+    "rotation_sign_rule": "Clockwise (CW) viewed from dial (+Z looking toward -Z) is NEGATIVE around +Z. By Willis's planetary equation (omega_4 = 0), escape_wheel_local_rad = +(Z_4 / Z_ep) * cage_rad = +10.0 * cage_rad (both rotate CW)."
+  },
+  "caliber": {
+    "brand": "Vacheron Constantin",
+    "model": "Traditionnelle Tourbillon",
+    "reference": "6000T/000R-B346",
+    "caliber": "Calibre 2160",
+    "movement_diameter_mm": 31.0,
+    "movement_thickness_mm": 5.65,
+    "aperture_diameter_mm": 12.0,
+    "frequency_hz": 2.5,
+    "vph": 18000,
+    "beats_per_second": 5.0,
+    "tourbillon_period_s": 60.0,
+    "cage_direction": -1
+  },
+  "gears": [
+    {
+      "id": "fixed_fourth_wheel",
+      "teeth": 60,
+      "module_mm": 0.08,
+      "pitch_radius_mm": 2.4,
+      "ratio_to_cage": 0.0,
+      "phase_offset_rad": 0.0,
+      "fixed": true
+    },
+    {
+      "id": "escape_pinion",
+      "parent_node": "escape_wheel",
+      "teeth": 6,
+      "module_mm": 0.08,
+      "pitch_radius_mm": 0.24,
+      "ratio_to_cage": 10.0,
+      "phase_offset_rad": 0.5235987755982988,
+      "fixed": false
+    },
+    {
+      "id": "cage_peripheral_ring",
+      "parent_node": "tourbillon_cage",
+      "teeth": 114,
+      "module_mm": 0.1,
+      "pitch_radius_mm": 5.7,
+      "ratio_to_cage": 1.0,
+      "phase_offset_rad": 0.0,
+      "fixed": false
+    }
+  ],
+  "escapement": {
+    "escape_teeth": 15,
+    "escape_outside_radius_mm": 1.95,
+    "center_distance_fourth_escape_mm": 2.64,
+    "center_distance_escape_pallet_mm": 2.2516660498395403,
+    "center_distance_balance_pallet_mm": 2.75,
+    "o_balance_xy_mm": [0.0, 0.0],
+    "o_escape_xy_mm": [2.64, 0.0],
+    "o_pallet_xy_mm": [1.7920643939393939, 2.085906327988625],
+    "escape_step_deg_per_beat": 12.0,
+    "cage_step_deg_per_beat": 1.2,
+    "balance_amplitude_deg": 285.0,
+    "balance_lift_deg": 50.0,
+    "pallet_lift_deg": 10.5,
+    "pallet_rest_angles_deg": [-5.25, 5.25],
+    "lock_ratio": 0.12,
+    "impulse_ratio": 0.72,
+    "drop_ratio": 0.16
+  },
+  "hairspring": {
+    "id": "hairspring",
+    "parent": "tourbillon_cage",
+    "procedural_in_web3d": true,
+    "pivot_mm": [0.0, 0.0, 2.95],
+    "inner_radius_mm": 0.55,
+    "outer_radius_mm": 2.35,
+    "turns": 11,
+    "wire_radial_thickness_mm": 0.035,
+    "wire_axial_height_mm": 0.12,
+    "flat_z_range_mm": [2.95, 3.07],
+    "overcoil_z_range_mm": [3.13, 3.25],
+    "overcoil_rise_turns": 0.65,
+    "overcoil_terminal_radius_mm": 1.65,
+    "stud_angle_deg": 90.0,
+    "max_radial_strain": 0.055,
+    "material_id": "hairspring_alloy"
+  },
+  "materials": {
+    "black_polished_steel": {
+      "description": "Mirror black-polished rounded steel (upper tourbillon bar bridge)",
+      "color": "#e2e6ec",
+      "metalness": 1.0,
+      "roughness": 0.05
+    },
+    "brushed_rhodium_steel": {
+      "description": "Hand-beveled & satin-brushed rhodium-plated steel (Maltese Cross cage, carriage, pillars)",
+      "color": "#d5dae0",
+      "metalness": 1.0,
+      "roughness": 0.24,
+      "anisotropy": 0.85
+    },
+    "satin_gold_5n": {
+      "description": "18K 5N pink gold / satin horological brass (fixed 4th wheel, balance rim, peripheral drive ring)",
+      "color": "#e0a97b",
+      "metalness": 1.0,
+      "roughness": 0.26,
+      "anisotropy": 0.75
+    },
+    "escapement_steel": {
+      "description": "Hardened fine-grained steel (escape wheel, escape pinion, pallet fork body, arbors)",
+      "color": "#cfd4dc",
+      "metalness": 1.0,
+      "roughness": 0.16
+    },
+    "synthetic_ruby": {
+      "description": "Synthetic corundum ruby (pallet stones, jewel bearings, impulse jewel, cap jewel)",
+      "color": "#a30b2e",
+      "metalness": 0.0,
+      "roughness": 0.04,
+      "transmission": 0.82,
+      "ior": 1.77,
+      "thickness": 0.4
+    },
+    "blued_steel": {
+      "description": "Thermally blued steel (Maltese Cross small-seconds indicator screw, bridge screws)",
+      "color": "#173a7a",
+      "metalness": 0.96,
+      "roughness": 0.14,
+      "iridescence": 0.25
+    },
+    "hairspring_alloy": {
+      "description": "Blued / Nivarox hairspring alloy ribbon",
+      "color": "#3c64a8",
+      "metalness": 0.95,
+      "roughness": 0.18
+    }
+  },
+  "nodes": [
+    {
+      "id": "fixed_fourth_wheel",
+      "parent": "cal2160_phase1",
+      "kinematic_role": "static",
+      "layer": "gear_train",
+      "pivot_mm": [0.0, 0.0, 0.0],
+      "axis": [0, 0, 1],
+      "z_range_mm": [0.0, 0.35],
+      "explode_vector_mm": [0.0, 0.0, -4.5],
+      "default_material_id": "satin_gold_5n",
+      "sub_meshes": [
+        { "name": "fixed_fourth_wheel_body", "material_id": "satin_gold_5n" }
+      ]
+    },
+    {
+      "id": "tourbillon_cage",
+      "parent": "cal2160_phase1",
+      "kinematic_role": "cage",
+      "layer": "tourbillon_cage",
+      "pivot_mm": [0.0, 0.0, 0.0],
+      "axis": [0, 0, 1],
+      "z_range_mm": [0.0, 3.96],
+      "explode_vector_mm": [0.0, 0.0, 0.0],
+      "default_material_id": "brushed_rhodium_steel",
+      "sub_meshes": [
+        { "name": "cage_lower_carriage", "material_id": "brushed_rhodium_steel" },
+        { "name": "cage_peripheral_ring", "material_id": "satin_gold_5n" },
+        { "name": "cage_pillars", "material_id": "brushed_rhodium_steel" },
+        { "name": "cage_sub_bridge", "material_id": "brushed_rhodium_steel" },
+        { "name": "cage_upper_maltese", "material_id": "brushed_rhodium_steel" },
+        { "name": "blued_screw", "material_id": "blued_steel" },
+        { "name": "ruby_cage_jewels", "material_id": "synthetic_ruby" }
+      ]
+    },
+    {
+      "id": "escape_wheel",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "escape_wheel",
+      "layer": "escapement",
+      "pivot_mm": [2.64, 0.0, 0.0],
+      "axis": [0, 0, 1],
+      "z_range_mm": [0.02, 2.22],
+      "explode_vector_mm": [0.0, 0.0, -1.8],
+      "default_material_id": "escapement_steel",
+      "sub_meshes": [
+        { "name": "escape_wheel_body", "material_id": "escapement_steel" },
+        { "name": "escape_pinion_arbor", "material_id": "escapement_steel" }
+      ]
+    },
+    {
+      "id": "pallet_fork",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "pallet_fork",
+      "layer": "escapement",
+      "pivot_mm": [1.7920643939393939, 2.085906327988625, 0.0],
+      "axis": [0, 0, 1],
+      "z_range_mm": [0.6, 2.22],
+      "explode_vector_mm": [0.0, 0.0, 0.9],
+      "default_material_id": "escapement_steel",
+      "sub_meshes": [
+        { "name": "pallet_fork_body", "material_id": "escapement_steel" },
+        { "name": "ruby_pallet_stones", "material_id": "synthetic_ruby" }
+      ]
+    },
+    {
+      "id": "balance_wheel",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "balance_wheel",
+      "layer": "balance_hairspring",
+      "pivot_mm": [0.0, 0.0, 0.0],
+      "axis": [0, 0, 1],
+      "z_range_mm": [0.58, 4.18],
+      "explode_vector_mm": [0.0, 0.0, 3.2],
+      "default_material_id": "satin_gold_5n",
+      "sub_meshes": [
+        { "name": "balance_wheel_rim", "material_id": "satin_gold_5n" },
+        { "name": "balance_staff_rollers", "material_id": "escapement_steel" },
+        { "name": "ruby_impulse_jewel", "material_id": "synthetic_ruby" }
+      ]
+    },
+    {
+      "id": "hairspring",
+      "parent": "tourbillon_cage",
+      "kinematic_role": "hairspring_procedural",
+      "layer": "balance_hairspring",
+      "pivot_mm": [0.0, 0.0, 2.95],
+      "axis": [0, 0, 1],
+      "z_range_mm": [2.95, 3.25],
+      "explode_vector_mm": [0.0, 0.0, 5.2],
+      "default_material_id": "hairspring_alloy",
+      "sub_meshes": []
+    },
+    {
+      "id": "upper_bridge",
+      "parent": "cal2160_phase1",
+      "kinematic_role": "static",
+      "layer": "bridges",
+      "pivot_mm": [0.0, 0.0, 0.0],
+      "axis": [0, 0, 1],
+      "z_range_mm": [4.05, 4.58],
+      "explode_vector_mm": [0.0, 0.0, 7.8],
+      "default_material_id": "black_polished_steel",
+      "sub_meshes": [
+        { "name": "upper_bridge_bar", "material_id": "black_polished_steel" },
+        { "name": "ruby_upper_cap_jewel", "material_id": "synthetic_ruby" },
+        { "name": "blued_bridge_screws", "material_id": "blued_steel" }
+      ]
+    }
+  ],
+  "material_prefix_rules": {
+    "ruby_": "synthetic_ruby",
+    "blued_": "blued_steel",
+    "upper_bridge_chaton": "satin_gold_5n",
+    "upper_bridge_": "black_polished_steel",
+    "cage_peripheral_": "satin_gold_5n",
+    "cage_": "brushed_rhodium_steel",
+    "fixed_fourth_": "satin_gold_5n",
+    "balance_wheel_": "satin_gold_5n",
+    "balance_staff_": "escapement_steel",
+    "escape_": "escapement_steel",
+    "pallet_": "escapement_steel"
+  }
+}

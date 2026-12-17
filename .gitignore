@@ -1,0 +1,30 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Node / Web3D frontend
+node_modules/
+web/dist/
+web/.vite/
+
+# Generated CAD / export scratch artifacts (keep committed deliverables explicit if needed)
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Portable local tools (e.g. Blender LTS)
+.tools/
+
+
+# Local deployment settings, build and bake transcripts
+.env*
+!.env.example
+.vercel/
+*.tsbuildinfo
+out/phase3/*.log
+!out/phase3/verify_*.log
