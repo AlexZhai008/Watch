@@ -180,17 +180,17 @@ export function TourbillonAssembly({
     async function loadWatchGlb() {
       const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
         {
-          url: '/assets/phase3/vc6000t_master.glb',
+          url: './assets/phase3/vc6000t_master.glb',
           mode: 'phase3',
           label: 'Ref. 6000T · Cycles AO',
         },
         {
-          url: '/assets/phase2/vc6000t_full.glb',
+          url: './assets/phase2/vc6000t_full.glb',
           mode: 'phase2',
           label: 'Ref. 6000T Full CAD GLB (1:1 mm)',
         },
         {
-          url: '/assets/phase1/tourbillon_mvp.glb',
+          url: './assets/phase1/tourbillon_mvp.glb',
           mode: 'phase1',
           label: 'Cal. 2160 Tourbillon GLB (1:1 mm)',
         },

@@ -840,7 +840,7 @@ export async function loadWatchKinematicsConfig(): Promise<{
   loadedFromAsset: boolean;
   resolvedPhase: 'phase3' | 'phase2' | 'phase1';
 }> {
-  const phase3Json = await fetchJsonIfValid('/assets/phase3/kinematics.json');
+  const phase3Json = await fetchJsonIfValid('./assets/phase3/kinematics.json');
   if (phase3Json) {
     return {
       config: normalizeKinematicsJson(phase3Json, 'phase3'),
@@ -849,7 +849,7 @@ export async function loadWatchKinematicsConfig(): Promise<{
     };
   }
 
-  const phase2Json = await fetchJsonIfValid('/assets/phase2/kinematics.json');
+  const phase2Json = await fetchJsonIfValid('./assets/phase2/kinematics.json');
   if (phase2Json) {
     return {
       config: normalizeKinematicsJson(phase2Json, 'phase2'),
@@ -858,7 +858,7 @@ export async function loadWatchKinematicsConfig(): Promise<{
     };
   }
 
-  const phase1Json = await fetchJsonIfValid('/assets/phase1/kinematics.json');
+  const phase1Json = await fetchJsonIfValid('./assets/phase1/kinematics.json');
   if (phase1Json) {
     return {
       config: normalizeKinematicsJson(phase1Json, 'phase1'),
