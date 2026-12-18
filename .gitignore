@@ -25,6 +25,7 @@ Thumbs.db
 .env*
 !.env.example
 .vercel/
+.cloudflare/
 *.tsbuildinfo
 out/phase3/*.log
 !out/phase3/verify_*.log

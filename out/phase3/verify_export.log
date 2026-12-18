@@ -1,0 +1,16 @@
+[BUILD] Constructing COMPLETE Phase 2 Ref. 6000T / Calibre 2160 Watch B-Rep assembly...
+[BUILD] Full watch built in 34.19 s.
+[CHECK] All 57 B-Rep solids verified valid (is_valid=True, volume>0).
+[CHECK] Full Watch Zero-Interference PASSED across 271 broadphase-overlapping inter-group solid pairs (max_vol = 0.000000000 mm^3 < 1e-06).
+[EXPORT] Writing FULL STEP (locked rest + 10:10 hands) -> D:\Antigravity\Watch\out\phase2\vc6000t_full.step
+[EXPORT] Writing FULL GLB  (neutral 0-deg reference, fine tessellation) -> D:\Antigravity\Watch\out\phase2\vc6000t_full.glb
+[OPTIMIZE] Merged GLB primitives: 15,650 -> 57 (1 draw call per named part)
+
+=== PHASE 2 COMPLETE WATCH EXPORT SUMMARY ===
+  STEP: D:\Antigravity\Watch\out\phase2\vc6000t_full.step (66271.9 KB)
+  GLB : D:\Antigravity\Watch\out\phase2\vc6000t_full.glb (9037.1 KB)
+  JSON: D:\Antigravity\Watch\out\phase2\kinematics.json (23.0 KB)
+  Synced to: D:\Antigravity\Watch\web\public\assets\phase2
+  Parts: 57 solids across 29 kinematic nodes
+  GLB Mesh: 320,764 triangles, 303,209 vertices (57 draw calls)
+  Total time: 174.00 s

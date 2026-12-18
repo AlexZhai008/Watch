@@ -41,10 +41,15 @@ BRIDGE_POSTS_XY: Tuple[Tuple[float, float], ...] = (
 )
 
 
-def _anglage_bridge(ctrl_pts, z0, z1):
-    """Periodic B-spline perimeter and a real 45° bevel on the visible (-Z) face."""
+def _spline_blank(ctrl_pts, z0, z1):
+    """Extrude a closed, periodic spline along the CAD Z axis."""
     edge = Edge.make_spline([Vector(x, y, z0) for x, y in ctrl_pts], periodic=True)
-    body = extrude(Face(Wire([edge])), dir=(0, 0, 1), amount=z1-z0)
+    return extrude(Face(Wire([edge])), dir=(0, 0, 1), amount=z1-z0)
+
+
+def _anglage_bridge(ctrl_pts, z0, z1):
+    """Cut a 45-degree bevel into the visible (-Z) bridge perimeter."""
+    body = _spline_blank(ctrl_pts, z0, z1)
     return chamfer(body.faces().sort_by(Axis.Z)[0].edges(), length=0.115)
 
 
@@ -158,21 +163,27 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     #    Matches 03_2160_caseback.png: broad organic plate with graceful S-edge
     #    framing the going train and open crescent edge beside the 22K rotor!
     # ------------------------------------------------------------------
+    # Reconstructed outer sweep. The return wraps around the centre wheel
+    # and follows the lower bridge without changing any bearing coordinates.
     barrel_ctrl = [
-        (-11.40,  4.20),
-        (-10.40,  8.15),
-        ( -7.20, 11.10),
-        ( -2.40, 13.00),
-        (  3.20, 12.80),
-        (  8.20, 10.40),
-        ( 10.80,  7.00),
-        (  9.40,  4.40),
-        (  5.60,  3.70),
-        (  1.60,  2.80),
-        ( -3.60,  1.80),
-        ( -9.20,  1.40),
+        (-13.18, 0.35), (-12.38, 4.75), (-10.15, 8.53),
+        (-7.00, 11.24), (-2.40, 13.03), (3.20, 12.85),
+        (8.15, 10.46), (10.86, 7.32), (11.80, 4.85),
+        (10.20, 3.22), (6.70, 3.46), (3.35, 3.18),
+        (0.30, 2.56), (-2.80, 1.35), (-4.00, 0.15),
+        (-4.68, -1.86), (-6.10, -4.48), (-8.48, -5.80),
+        (-11.32, -6.70), (-12.62, -3.92),
     ]
     b_barrel = _anglage_bridge(barrel_ctrl, z0, z1) & clip_cyl
+    # Stepped recess in the outside wing and a reveal over the ratchet.
+    # Leave at least 0.39 mm of metal under the decorative relief.
+    relief = [(-12.4, 0.4), (-11.6, 3.6), (-9.2, 5.8), (-7.35, 4.05),
+              (-6.0, 1.55), (-6.1, -1.55), (-8.5, -4.7), (-10.9, -4.85)]
+    recess = _spline_blank(relief, z0 - 0.04, z0 + 0.14)
+    b_barrel = b_barrel - recess
+    reveal = [(-5.18, 2.18), (-4.05, 3.72), (-3.30, 5.85),
+              (-2.46, 6.24), (-1.57, 4.52), (-2.08, 2.96), (-3.92, 1.98)]
+    b_barrel = b_barrel - _spline_blank(reveal, z0 - 0.01, z1 + 0.1)
     # Scenic circular showcase reveal around barrel ratchet center + conical jewel sink at O_barrel & O_crown
     b_barrel = (
         b_barrel
@@ -205,8 +216,10 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
 
     # Scenic curved showcase cutouts revealing the spoked golden 3rd & 4th wheels (matching 03_2160_caseback.png!)
     # Placed strictly between the jewel hubs so all 4 jewel bosses remain broad and sturdy!
-    win_1 = Cylinder(radius=1.550, height=h + 0.4).move(Location((8.95, 1.35, z_mid)))
-    win_2 = Cylinder(radius=1.600, height=h + 0.4).move(Location((8.85, -3.75, z_mid)))
+    win_1 = Cylinder(radius=1.57, height=h + 0.4).move(Location((6.82, 1.52, z_mid)))
+    win_2 = _spline_blank([(6.55,-2.22), (7.86,-2.14), (9.00,-2.62),
+                             (9.58,-4.05), (8.30,-5.03), (7.15,-4.55)],
+                            z0 - 0.01, z1 + 0.1)
     b_train = b_train - win_1 - win_2
 
     # Ensure generous rounded jewel bosses + crisp 45-deg conical jewel sinks at O_center, O_third, O_fourth, O_fifth
@@ -228,15 +241,15 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     #    lower tourbillon ruby & framing the open golden balance wheel rim!
     # ------------------------------------------------------------------
     tourb_ctrl = [
-        (-10.20, -8.40),
-        ( -8.80, -6.40),
-        ( -4.20, -6.30),
-        (  0.00, -5.85),
+        (-10.02, -8.40),
+        ( -8.80, -6.92),
+        ( -4.20, -6.87),
+        (  0.00, -6.18),
         (  3.65, -7.20),
         (  6.00, -9.80),
         (  4.80, -11.40),
-        (  0.00, -9.85),
-        ( -4.40, -9.35),
+        (  0.00, -9.38),
+        ( -4.40, -8.82),
         ( -8.80, -10.40),
     ]
     b_tourb = _anglage_bridge(tourb_ctrl, z0, z1) & clip_cyl
@@ -256,11 +269,17 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     # 4. Countersunk Screw Pockets & Mirror-Polished Steel Bridge Screws
     #    (Authentic Cal. 2160 polished steel screws — NOT oversized blue circles!)
     # ------------------------------------------------------------------
+    # Seats inside the recessed wing start 0.14 mm below the main land.
     screw_specs = [
         # (bridge_ref, x, y, slot_angle_deg, head_diam)
         ("barrel", p_ul[0], p_ul[1], -28.0, 1.05),
         ("barrel", p_ur[0], p_ur[1],  22.0, 1.05),
         ("barrel", -6.20,   4.80,     40.0, 0.92),
+        ("barrel", -11.24,   5.25,    -24.0, 1.02),
+        ("barrel", -10.80,  -2.25,     38.0, 1.00),
+        ("barrel",  -7.44,   1.36,    -54.0, 0.94),
+        ("barrel",   3.10,  11.79,     30.0, 0.91),
+        ("train",   10.53,  -5.33,     48.0, 1.00),
         ("train",  p_lr[0], p_lr[1], -32.0, 1.05),
         ("train",   2.10,   1.05,     15.0, 0.88),
         ("train",   9.60,  -0.85,    -18.0, 0.92),
@@ -270,15 +289,17 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     screws: List[Solid] = []
     for target_name, sx, sy, sang, sdia in screw_specs:
         # Cut neat countersunk pocket into target bridge so screw sits flush & authentic!
-        pocket = Cylinder(radius=0.5 * sdia + 0.05, height=0.22).move(Location((sx, sy, z0 + 0.08)))
+        seat = z0 + (0.14 if sx in (-10.80, -7.44) else 0.0)
+        pocket = Cylinder(radius=0.5 * sdia + 0.05, height=0.22).move(Location((sx, sy, seat + 0.08)))
+        pocket += _conical_jewel_sink(sx, sy, seat, 0.5 * sdia + 0.05, 0.105)
         if target_name == "barrel":
             b_barrel = b_barrel - pocket
         elif target_name == "train":
             b_train = b_train - pocket
         else:
             b_tourb = b_tourb - pocket
-        # Mirror-polished slotted steel screw head recessed cleanly inside the pocket (Z = z0 + 0.02..z0 + 0.19)
-        head = _slotted_screw(sx, sy, z0 + 0.02, z0 + 0.19, sdia, sang, rear=True)
+        # Keep each slotted head 0.02 mm below its local land.
+        head = _slotted_screw(sx, sy, seat + 0.02, seat + 0.19, sdia, sang, rear=True)
         screws.append(head)
 
     bridge_steel_screws = screws[0]

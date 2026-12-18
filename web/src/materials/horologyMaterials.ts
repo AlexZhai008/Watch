@@ -137,7 +137,7 @@ function createRadialBrushTexture(size = 512, contrast = 0.38): THREE.CanvasText
 }
 
 /**
- * High-contrast Calibre 2160 Côtes de Genève + Engraved Bridge Inscriptions (1024x1024),
+ * Satin Calibre 2160 Côtes de Genève + Engraved Bridge Inscriptions (1024x1024),
  * planar-mapped 1:1 onto the Ø31.0 mm movement caseback view (matching 03_2160_caseback.png).
  */
 function createCotesDeGeneveBridgeTextures(size = 1024): {
@@ -155,39 +155,30 @@ function createCotesDeGeneveBridgeTextures(size = 1024): {
   const cctx = colorCanvas.getContext('2d');
 
   if (bctx && cctx) {
-    // Broad parallel Geneva stripes (~11 stripes across 31 mm = ~2.8 mm real Cal. 2160 width)
-    const bands = 11;
-    const bandW = size / bands;
+    // The three bridges share one millimetre-aligned tool path. A light
+    // circular brush pass ends at each overlap, without modelling corrugations.
+    const pitch = size * 2.36 / 31;
     const bumpImg = bctx.createImageData(size, size);
     const colImg = cctx.createImageData(size, size);
     const bd = bumpImg.data;
     const cd = colImg.data;
-
+    let seed = 2160;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        // Slight 18-degree horological slant matching 03_2160_caseback.png wave flow
-        const uRot = x * 0.96 + y * 0.28;
-        const bx = (((uRot % bandW) + bandW) % bandW) / bandW;
-        const wave = Math.sin(bx * Math.PI);
-        const valleySharp = 1 - 0.32 * Math.exp(-Math.min(bx, 1 - bx) * 36);
-        const arcPhase =
-          y * 0.38 + Math.sqrt(Math.max(0, 1 - (bx - 0.5) * (bx - 0.5) * 2.4)) * 34;
-        const striation = Math.sin(arcPhase * 2.6) * 0.13 + Math.sin(arcPhase * 6.1) * 0.06;
-
-        const bVal = Math.max(
-          0,
-          Math.min(255, Math.round((0.32 + 0.54 * wave + striation) * valleySharp * 255)),
-        );
-        // Bright rhodium silver with luminous wave sheen
-        const cVal = Math.max(
-          165,
-          Math.min(244, Math.round((0.74 + 0.2 * wave + striation * 0.35) * valleySharp * 255)),
-        );
-
+        const u = (x * 0.985 - y * 0.174) / pitch;
+        const v = (y * 0.985 + x * 0.174) / pitch;
+        const pass = u - Math.floor(u);
+        const arc = v + Math.sqrt(1.22 - (pass - 0.5) ** 2);
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const grain = Math.sin(arc * 146) * 0.55 + Math.sin(arc * 87) * 0.2 +
+          (seed / 4294967296 - 0.5) * 0.5;
+        const edge = Math.exp(-pass * 17);
+        const cVal = 214 + 5 * grain - 14 * edge + 11 * pass;
         const idx = (y * size + x) * 4;
-        bd[idx] = bVal;
-        bd[idx + 1] = bVal;
-        bd[idx + 2] = bVal;
+        // Three samples red for microscopic height, green for roughness.
+        bd[idx] = 128 + 14 * grain;
+        bd[idx + 1] = 147 + 61 * pass + 14 * grain + 17 * edge;
+        bd[idx + 2] = 128;
         bd[idx + 3] = 255;
 
         cd[idx] = cVal;
@@ -216,14 +207,14 @@ function createCotesDeGeneveBridgeTextures(size = 1024): {
       ctx.textBaseline = 'middle';
 
       // Barrel bridge top-left inscriptions
-      ctx.font = '600 17px Inter, Arial, sans-serif';
+      ctx.font = '600 18px Inter, Arial, sans-serif';
       drawArcText(ctx, 'THIRTY (30) JEWELS', cx, cy, 10.6 * pxPerMm, -Math.PI * 0.34, 0.042);
-      ctx.font = '600 15px Inter, Arial, sans-serif';
+      ctx.font = '600 16px Inter, Arial, sans-serif';
       drawArcText(ctx, 'ADJUSTED FIVE (5) POSITIONS', cx, cy, 9.5 * pxPerMm, -Math.PI * 0.66, 0.031);
 
-      // Central bridge signature arc
-      ctx.font = '600 16px Georgia, serif';
-      drawArcText(ctx, 'VACHERON CONSTANTIN  GENEVE', cx, cy, 5.85 * pxPerMm, -Math.PI * 0.49, 0.058);
+      // Barrel signature inside the upper inscription band
+      ctx.font = '600 18px Georgia, serif';
+      drawArcText(ctx, 'VACHERON  ✠  CONSTANTIN', cx, cy, 8.42 * pxPerMm, -Math.PI * 0.49, 0.047);
 
       // Calibre stamp & subtle Geneva Seal shield on right-lower train bridge
       ctx.save();
@@ -257,7 +248,7 @@ function createCotesDeGeneveBridgeTextures(size = 1024): {
       ctx.restore();
     };
 
-    stampEngraving(cctx, 'rgba(130, 78, 20, 0.94)', 'rgba(115, 66, 20, 0.85)');
+    stampEngraving(cctx, 'rgba(107, 69, 22, 0.98)', 'rgba(115, 66, 20, 0.85)');
     stampEngraving(bctx, 'rgb(30, 30, 30)', 'rgb(35, 35, 35)');
   }
 
@@ -350,13 +341,40 @@ function createRotorGuillocheTextures(size = 1024): {
     const cy = size / 2;
     const pxPerMm = size / 30.8;
 
-    cctx.fillStyle = '#e6ba6b';
+    cctx.fillStyle = '#e7ae69';
     cctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, size, size);
 
+    // Two chased diamond rows sit between the raised rails on each wing.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 17; i++) {
+        const angle = Math.PI / 6 + side * (40 + i * 2.15) * Math.PI / 180;
+        for (const ctx of [cctx, bctx]) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          ctx.scale(pxPerMm, pxPerMm);
+          for (const r of [14.36, 14.82]) {
+            for (let k = 0; k < 4; k++) {
+              const t = k * Math.PI / 2;
+              ctx.fillStyle = (ctx === bctx
+                ? ['#565656', '#a6a6a6', '#d8d8d8', '#808080']
+                : ['#b77b49', '#ffdb93', '#e6aa60', '#8b552c'])[k];
+              ctx.beginPath();
+              ctx.moveTo(r, 0);
+              ctx.lineTo(r + .23*Math.cos(t), .28*Math.sin(t));
+              ctx.lineTo(r - .23*Math.sin(t), .28*Math.cos(t));
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+      }
+    }
+
     // CAD angle 210° maps to 30° on the mirrored rear canvas.
-    // Leave the relief on the two wings to the actual B-Rep ribs.
+    // The rotating tablet and wings use the same local coordinates.
     const stampRotorText = (ctx: CanvasRenderingContext2D, fill: string) => {
       ctx.fillStyle = fill;
       ctx.textAlign = 'center';
@@ -406,7 +424,7 @@ function createCasebackEngravingTextures(size = 2048): {
     const pxPerMm = size / 40.6;
     const rText = 18.2 * pxPerMm;
 
-    cctx.fillStyle = '#e6ac8a';
+    cctx.fillStyle = '#efb28b';
     cctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#888888';
     bctx.fillRect(0, 0, size, size);
@@ -415,15 +433,15 @@ function createCasebackEngravingTextures(size = 2048): {
       ctx.fillStyle = fill;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '600 40px Inter, Arial, sans-serif';
+      ctx.font = '600 45px Inter, Arial, sans-serif';
 
       // Notches are at 30° + n × 60°. Center the legends between them.
       const sector = Math.PI / 3;
-      drawArcText(ctx, 'VACHERON', cx, cy, rText, -2 * sector, 0.046);
-      drawArcText(ctx, 'CONSTANTIN', cx, cy, rText, -sector, 0.045);
+      drawArcText(ctx, 'VACHERON', cx, cy, rText, -2 * sector, 0.040);
+      drawArcText(ctx, 'CONSTANTIN', cx, cy, rText, -sector, 0.038);
       drawArcText(ctx, 'Au750   ◊', cx, cy, rText, 0, 0.04);
-      drawArcText(ctx, '1387360', cx, cy, rText, sector, 0.04, true);
-      drawArcText(ctx, 'SWISS MADE', cx, cy, rText, 2 * sector, 0.041, true);
+      drawArcText(ctx, '1387360', cx, cy, rText, sector, 0.034, true);
+      drawArcText(ctx, 'SWISS MADE', cx, cy, rText, 2 * sector, 0.034, true);
       drawArcText(ctx, '6000T   ✠', cx, cy, rText, -Math.PI, 0.044);
     };
 
@@ -705,12 +723,12 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     color: new THREE.Color('#ffffff'),
     map: casebackMaps.colorMap,
     bumpMap: casebackMaps.bumpMap,
-    bumpScale: 0.022,
+    bumpScale: 0.012,
     metalness: 0.98,
-    roughness: 0.12,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.55,
+    roughness: 0.205,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.72,
   });
 
   // 3d. 22K Yellow-Rose Gold — Guilloché Peripheral Oscillating Weight + Engraved Nameplate
@@ -730,7 +748,7 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 4. Satin Horological Brass — Going Train & Motion Works Wheels
   const satinBrass = new THREE.MeshPhysicalMaterial({
     name: 'satin_brass',
-    color: new THREE.Color('#dbb56d'),
+    color: new THREE.Color('#dba455'),
     metalness: 0.96,
     roughness: 0.23,
     roughnessMap: radialBrush,
@@ -744,12 +762,12 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 5. Synthetic Corundum Ruby — Pallet Stones, Cap Jewel, Impulse Pin, Bearing Jewels
   const syntheticRuby = new THREE.MeshPhysicalMaterial({
     name: 'synthetic_ruby',
-    color: new THREE.Color('#a30b2e'),
+    color: new THREE.Color('#bf0f48'),
     emissive: new THREE.Color('#420413'),
     emissiveIntensity: 0.72,
     metalness: 0.0,
     roughness: 0.04,
-    transmission: 0.42,
+    transmission: 0.28,
     ior: 1.77,
     thickness: 0.65,
     attenuationColor: new THREE.Color('#8e0625'),
@@ -832,18 +850,20 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     map: cotesMaps.colorMap,
     roughnessMap: cotesMaps.bumpMap,
     bumpMap: cotesMaps.bumpMap,
-    bumpScale: 0.02,
-    metalness: 0.95,
-    roughness: 0.24,
-    clearcoat: 0.26,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 1.18,
+    bumpScale: 0.003,
+    metalness: 0.98,
+    roughness: 0.41,
+    anisotropy: 0.42,
+    anisotropyRotation: -Math.PI / 18,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.05,
   });
 
   // 9. Perlage (Circular Graining) — Calibre 2160 Mainplate
   const perlage = new THREE.MeshPhysicalMaterial({
     name: 'perlage',
-    color: new THREE.Color('#c2c7d0'),
+    color: new THREE.Color('#969ca5'),
     metalness: 0.94,
     roughness: 0.27,
     roughnessMap: perlageTex,

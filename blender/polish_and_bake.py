@@ -204,6 +204,12 @@ def polish_mesh_normals_and_uvs(obj: bpy.types.Object, needs_ao: bool) -> None:
         if len(e.link_faces) == 2:
             ang = e.calc_face_angle(0.0)
             e.smooth = ang <= angle_rad
+            # Isolate the planar engraving land from the shallow outer cone.
+            # Blender local Y is -CAD Z. Weighted normals must never interpolate
+            # the shoulder across the long triangles between spanner recesses.
+            if n.startswith("case_caseback") and all(abs(v.co.y - 2.85) < 1e-4 for v in e.verts):
+                if ang > 1e-4:
+                    e.smooth = False
         else:
             e.smooth = False
 

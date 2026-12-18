@@ -49,7 +49,7 @@ const TOURBILLON_ONLY_LAYERS: LayerVisibility = {
 
 export function App() {
   const [config, setConfig] = useState<KinematicsConfig>(DEFAULT_CALIBRE_2160_CONFIG);
-  const [kinematicsLoaded, setKinematicsLoaded] = useState(false);
+  const [kinematicsLoaded, setKinematicsLoaded] = useState<boolean | null>(null);
 
   const [theme, setTheme] = useState<StudioTheme>('dark');
   const [isPlaying, setIsPlaying] = useState(true);
@@ -65,7 +65,7 @@ export function App() {
   );
 
   const [assetStatus, setAssetStatus] = useState<AssetStatus>({
-    mode: 'phase1',
+    mode: 'loading',
     glbLoaded: false,
     kinematicsLoaded: false,
     sourceLabel: 'Loading Calibre 2160...',
@@ -154,7 +154,7 @@ export function App() {
   return (
     <main className={`studio-shell theme-${theme}`} data-theme={theme}>
       <div className="viewport-stage">
-        <StudioScene
+        {kinematicsLoaded !== null && <StudioScene
           config={config}
           assetMode={assetStatus.mode}
           theme={theme}
@@ -170,7 +170,12 @@ export function App() {
           kinematicsRef={kinematicsRef}
           onAssetStatusChange={setAssetStatus}
           kinematicsLoadedFromAsset={kinematicsLoaded}
-        />
+        />}
+        {assetStatus.mode === 'loading' && (
+          <div className="watch-loading" role="status">
+            <span aria-hidden="true">✠</span>正在载入完整腕表
+          </div>
+        )}
       </div>
 
       <TelemetryHud

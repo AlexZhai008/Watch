@@ -88,6 +88,21 @@ body,
   height: 100%;
 }
 
+.watch-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 12px;
+  background: var(--bg-page);
+  color: var(--accent-text);
+  letter-spacing: .16em;
+  font-size: 12px;
+  pointer-events: none;
+}
+.watch-loading span { font: 32px var(--font-serif); }
+
 .studio-canvas {
   width: 100% !important;
   height: 100% !important;

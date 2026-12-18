@@ -1,0 +1,68 @@
+[polish_and_bake] Blender 4.2.9 LTS
+[polish_and_bake] Input : D:\Antigravity\Watch\out\phase2\vc6000t_full.glb
+[polish_and_bake] Output: D:\Antigravity\Watch\out\phase3\vc6000t_master.glb
+[polish_and_bake] Cycles samples=32, hero=1024, small=512
+[polish_and_bake] Imported 87 objects (57 meshes)
+[polish_and_bake] Polished normals & UVs for 57 meshes (47 queued for Cycles AO bake) in 9.1s
+  [ 1/47] balance_staff_rollers           512px grp=self        dist=2.8mm AO=[0.25, 0.71, 1.00] (2.5s)
+  [ 2/47] balance_wheel_rim               512px grp=self        dist=2.8mm AO=[0.25, 0.52, 1.00] (1.0s)
+  [ 3/47] barrel_drum                    1024px grp=self        dist=2.8mm AO=[0.25, 0.63, 1.00] (6.5s)
+  [ 4/47] barrel_ratchet_arbor            512px grp=self        dist=2.8mm AO=[0.25, 0.73, 1.00] (2.1s)
+  [ 5/47] blued_screw                     512px grp=cage_rigid  dist=2.8mm AO=[0.24, 0.46, 1.00] (2.5s)
+  [ 6/47] bridge_barrel                  1024px grp=static      dist=2.8mm AO=[0.22, 0.62, 1.00] (8.0s)
+  [ 7/47] bridge_gold_chatons             512px grp=static      dist=2.8mm AO=[0.22, 0.36, 0.99] (2.1s)
+  [ 8/47] bridge_steel_screws             512px grp=static      dist=2.8mm AO=[0.22, 0.50, 1.00] (2.4s)
+  [ 9/47] bridge_tourbillon_lower        1024px grp=static      dist=2.8mm AO=[0.22, 0.59, 1.00] (6.7s)
+  [10/47] bridge_train                   1024px grp=static      dist=2.8mm AO=[0.22, 0.59, 1.00] (6.1s)
+  [11/47] cage_lower_carriage            1024px grp=cage_rigid  dist=2.8mm AO=[0.24, 0.46, 1.00] (3.3s)
+  [12/47] cage_peripheral_ring            512px grp=cage_rigid  dist=2.8mm AO=[0.24, 0.49, 1.00] (0.6s)
+  [13/47] cage_pillars                    512px grp=cage_rigid  dist=2.8mm AO=[0.24, 0.64, 1.00] (1.9s)
+  [14/47] cage_sub_bridge                 512px grp=cage_rigid  dist=2.8mm AO=[0.24, 0.43, 1.00] (1.4s)
+  [15/47] cage_upper_maltese             1024px grp=cage_rigid  dist=2.8mm AO=[0.24, 0.49, 1.00] (3.2s)
+  [16/47] cannon_pinion_body              512px grp=self        dist=2.8mm AO=[0.25, 0.79, 1.00] (1.6s)
+  [17/47] case_bezel.001                 1024px grp=static      dist=2.8mm AO=[0.24, 0.39, 1.00] (5.6s)
+  [18/47] case_caseback.001              1024px grp=static      dist=2.8mm AO=[0.24, 0.40, 1.00] (9.1s)
+  [19/47] case_crown.001                  512px grp=static      dist=2.8mm AO=[0.24, 0.56, 1.00] (7.0s)
+  [20/47] case_midcase.001               1024px grp=static      dist=2.8mm AO=[0.24, 0.41, 1.00] (9.6s)
+  [21/47] center_pinion_arbor             512px grp=self        dist=2.8mm AO=[0.25, 0.78, 1.00] (5.6s)
+  [22/47] center_wheel_body               512px grp=self        dist=2.8mm AO=[0.25, 0.70, 1.00] (3.0s)
+  [23/47] dial_indices                    512px grp=static      dist=2.8mm AO=[0.22, 0.52, 1.00] (4.2s)
+  [24/47] dial_plate                     1024px grp=static      dist=2.8mm AO=[0.48, 0.59, 1.00] (8.1s)
+  [25/47] dial_tourbillon_ring            512px grp=static      dist=2.8mm AO=[0.22, 0.28, 1.00] (0.7s)
+  [26/47] escape_pinion_arbor             512px grp=self        dist=2.8mm AO=[0.25, 0.76, 1.00] (1.8s)
+  [27/47] escape_wheel_body               512px grp=self        dist=2.8mm AO=[0.25, 0.62, 1.00] (1.3s)
+  [28/47] fifth_pinion_arbor              512px grp=self        dist=2.8mm AO=[0.25, 0.79, 1.00] (1.6s)
+  [29/47] fifth_wheel_body                512px grp=self        dist=2.8mm AO=[0.25, 0.73, 1.00] (1.5s)
+  [30/47] fixed_fourth_wheel_body         512px grp=static      dist=2.8mm AO=[0.22, 0.56, 1.00] (2.1s)
+  [31/47] fourth_pinion_arbor             512px grp=self        dist=2.8mm AO=[0.25, 0.78, 1.00] (1.7s)
+  [32/47] fourth_wheel_body               512px grp=self        dist=2.8mm AO=[0.25, 0.70, 1.00] (1.1s)
+  [33/47] hour_hand_body                  512px grp=self        dist=2.8mm AO=[0.25, 0.58, 1.00] (0.8s)
+  [34/47] hour_wheel_body                 512px grp=self        dist=2.8mm AO=[0.25, 0.69, 1.00] (2.3s)
+  [35/47] keyless_works_steel             512px grp=static      dist=2.8mm AO=[0.22, 0.45, 0.97] (3.8s)
+  [36/47] mainplate_perlage              1024px grp=static      dist=2.8mm AO=[0.22, 0.40, 1.00] (10.4s)
+  [37/47] minute_hand_body                512px grp=self        dist=2.8mm AO=[0.25, 0.58, 1.00] (5.0s)
+  [38/47] minute_wheel_body               512px grp=self        dist=2.8mm AO=[0.25, 0.69, 1.00] (6.4s)
+  [39/47] pallet_fork_body                512px grp=self        dist=2.8mm AO=[0.25, 0.67, 1.00] (4.5s)
+  [40/47] rotor_carrier_ring              512px grp=rotor_rigid dist=2.8mm AO=[0.24, 0.36, 1.00] (1.9s)
+  [41/47] rotor_gold_mass                1024px grp=rotor_rigid dist=2.8mm AO=[0.24, 0.36, 1.00] (9.5s)
+  [42/47] rotor_support_steel             512px grp=static      dist=2.8mm AO=[0.22, 0.35, 0.89] (16.6s)
+  [43/47] third_pinion_arbor              512px grp=self        dist=2.8mm AO=[0.25, 0.75, 1.00] (14.5s)
+  [44/47] third_wheel_body                512px grp=self        dist=2.8mm AO=[0.25, 0.67, 1.00] (6.6s)
+  [45/47] upper_bridge_bar               1024px grp=static      dist=2.8mm AO=[0.22, 0.47, 1.00] (17.9s)
+  [46/47] upper_bridge_chaton             512px grp=static      dist=2.8mm AO=[0.22, 0.31, 1.00] (1.9s)
+  [47/47] upper_bridge_screws             512px grp=static      dist=2.8mm AO=[0.22, 0.35, 0.90] (2.4s)
+[audit] File: D:\Antigravity\Watch\out\phase3\vc6000t_master.glb (20.63 MB)
+[audit] Nodes=87 Meshes=57 Materials=50 Textures=47 Images=47
+[audit] Compared 87 full node paths, transforms and part bounds to CAD
+[audit] Root 'vc6000t_full' rotation=[-0.707107, 0.0, 0.0, 0.707107] (err=1.69e-07)
+[audit] Checked 29/29 kinematic containers; max pivot drift = 3.01e-07 mm
+[audit] Planar TEXCOORD_0 check 'bridge_barrel' (D=31.0mm): max_err=5.96e-08
+[audit] Planar TEXCOORD_0 check 'bridge_tourbillon_lower' (D=31.0mm): max_err=5.96e-08
+[audit] Planar TEXCOORD_0 check 'bridge_train' (D=31.0mm): max_err=5.96e-08
+[audit] Planar TEXCOORD_0 check 'case_caseback' (D=41.0mm): max_err=5.96e-08
+[audit] Planar TEXCOORD_0 check 'dial_plate' (D=35.2mm): max_err=5.96e-08
+[audit] Planar TEXCOORD_0 check 'rotor_gold_mass' (D=31.0mm): max_err=5.96e-08
+[audit] Meshes with occlusionTexture=47/57 (texCoord=1 verified=47, multi_prim_meshes=0)
+[audit] Decoded AO image sizes: {(1024, 1024): 13, (512, 512): 34}
+[audit] PASS - hierarchy, transforms, normals and requested UV channels verified
+[polish_and_bake] Exported D:\Antigravity\Watch\out\phase3\vc6000t_master.glb (20.63 MB) in 231.2s

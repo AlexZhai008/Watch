@@ -6,8 +6,8 @@
   Result: 57/57 solids valid (all volume > 0).
 
 === [2/5] Phase 2 STEP Round-Trip & Watch Envelope Verification ===
-  Imported vc6000t_full.step in 274.99 s (65511.2 KB)
-  Sub-solids: 103 (expected >= 57)
+  Imported vc6000t_full.step in 40.33 s (66271.9 KB)
+  Sub-solids: 108 (expected >= 57)
   Envelope: X=[-20.500, 22.900] (43.400 mm), Y=[-24.200, 24.200] (48.400 mm), Z=[-2.850, 7.550] (10.400 mm)
 
 === [3/5] Phase 2 Going Train (60:1) & Motion Works (12:1) Invariants ===
@@ -32,16 +32,16 @@
       [PASS] Cannon <-> Minute Wheel (Z=12:36)        max_vol=0.000000000 mm^3 (at +0.00 deg)
       [PASS] Minute Pinion <-> Hour Wheel (Z=10:40)   max_vol=0.000000000 mm^3 (at +0.00 deg)
   [B] 22K Peripheral Rotor full 360 deg sweep (12 angles every 30 deg)...
-      [PASS] Peripheral rotor 360 deg max_vol=0.000000000 mm^3 
+      [PASS] Peripheral rotor 360 deg max_vol=0.000000000 mm^3
   [C] Faceted Dauphine Hour & Minute Hands full 360 deg sweep (12 angles)...
-      [PASS] Hands 360 deg max_vol=0.000000000 mm^3 
+      [PASS] Hands 360 deg max_vol=0.000000000 mm^3
   [D] Tourbillon Cage (Z=120 ring) 360 deg sweep at (0, -7.800) vs movement/case/dial...
-      [PASS] Tourbillon cage 360 deg max_vol=0.000000000 mm^3 
-  Dynamic sweeps finished in 230.71 s.
+      [PASS] Tourbillon cage 360 deg max_vol=0.000000000 mm^3
+  Dynamic sweeps finished in 298.60 s.
 
 === [5/5] Phase 2 GLB Integrity & Kinematics JSON Contract Alignment ===
-  GLB: 8.37 MB | 87 nodes | 57 meshes | 57 primitives
-  trimesh integrity: 57 geoms, 302,414 tris, 287,994 verts, nan_bad=0, idx_bad=0
+  GLB: 8.83 MB | 87 nodes | 57 meshes | 57 primitives
+  trimesh integrity: 57 geoms, 320,764 tris, 303,209 verts, nan_bad=0, idx_bad=0
   Root 'vc6000t_full' rotation err=0.00e+00
   Verified 29/29 contract nodes & exact pivots match GLB.
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment } from '@react-three/drei';
 import * as THREE from 'three';
@@ -16,12 +16,13 @@ import { DEFAULT_SHOWCASE_TIME_SEC, solveCalibre2160 } from '../engine/kinematic
 import { TourbillonAssembly } from './TourbillonAssembly';
 
 interface CameraPresetPose {
+  roll?: number;
   position: [number, number, number];
   target: [number, number, number];
 }
 
 function isFullWatchMode(mode: WatchAssetMode): boolean {
-  return mode === 'phase2' || mode === 'phase3';
+  return mode === 'loading' || mode === 'phase2' || mode === 'phase3';
 }
 
 function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<CameraPresetId, CameraPresetPose> {
@@ -35,8 +36,10 @@ function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<
         target: [0, 2, 3.1],
       },
       caseback: {
-        position: [-24, -109, -43],
-        target: [0, 2, 3.1],
+        // Match the diagonal axis and foreshortening of the rear reference.
+        position: [-45.0, -104, 45.2],
+        target: [-2.4, 0, -2.1],
+        roll: Math.PI,
       },
       profile: {
         position: [85, 55, 2],
@@ -193,13 +196,14 @@ function CameraRig({
   const moving = useRef(false);
   const initialized = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const pose = presets[activePreset?.id ?? 'dial'];
     const g = goal.current;
     g.center.set(...pose.target);
     const eye = new THREE.Vector3(...pose.position);
     g.radius = eye.distanceTo(g.center);
     g.q.setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, g.center, new THREE.Vector3(0,1,0)));
+    if (pose.roll) g.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), pose.roll));
     if (!initialized.current) {
       center.current.copy(g.center);
       camera.position.copy(eye);
@@ -392,8 +396,9 @@ function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
               a+=1.3*box(d,vec3(.32,1.,-.3),z,.21,.75);
               a+=1.9*box(d,vec3(-.6,-.68,.6),y,.34,.62);
               a+=2.3*box(d,vec3(.7,.32,-1.),y,.34,.66);
-              a+=1.4*box(d,vec3(.28,-1.,-.2),z,.23,.80);
-              a+=.85*box(d,vec3(-.48,-1.,-.18),z,.19,.74);
+              a+=1.71*box(d,vec3(.23,-1.,-.26),z,.26,.73);
+              a+=.54*box(d,vec3(-.06,-1.,.70),z,.29,.45);
+              a+=.64*box(d,vec3(-.48,-1.,-.18),z,.16,.68);
               gl_FragColor=vec4(vec3(.028)+gain*a*vec3(1.,.985,.965),1.);
             }`}
         />
@@ -499,6 +504,7 @@ export function StudioScene({
       />
 
       <TourbillonAssembly
+        proceduralFallback={assetMode === 'procedural'}
         config={config}
         kinematicsRef={kinematicsRef}
         explodeAmount={explodeAmount}

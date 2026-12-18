@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -30,6 +30,7 @@ import {
 } from './ProceduralFallbackParts';
 
 interface TourbillonAssemblyProps {
+  proceduralFallback: boolean;
   config: KinematicsConfig;
   kinematicsRef: React.MutableRefObject<KinematicsState>;
   explodeAmount: number;
@@ -118,17 +119,8 @@ function defaultExplodeForNode(id: string, group: LayerGroupKey): Vec3Tuple {
   return DEFAULT_GROUP_EXPLODE[group];
 }
 
-async function checkAssetExists(url: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
-    const ct = res.headers.get('content-type') ?? '';
-    return res.ok && !ct.includes('text/html');
-  } catch {
-    return false;
-  }
-}
-
 export function TourbillonAssembly({
+  proceduralFallback,
   config,
   kinematicsRef,
   explodeAmount,
@@ -180,12 +172,12 @@ export function TourbillonAssembly({
     async function loadWatchGlb() {
       const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
         {
-          url: './assets/phase3/vc6000t_master.glb',
+          url: './assets/phase3/vc6000t_master.glb?rev=rear-2',
           mode: 'phase3',
           label: 'Ref. 6000T · Cycles AO',
         },
         {
-          url: './assets/phase2/vc6000t_full.glb',
+          url: './assets/phase2/vc6000t_full.glb?rev=rear-2',
           mode: 'phase2',
           label: 'Ref. 6000T Full CAD GLB (1:1 mm)',
         },
@@ -200,7 +192,6 @@ export function TourbillonAssembly({
       loader.setMeshoptDecoder(MeshoptDecoder);
       for (const chosen of candidates) {
         if (cancelled) return;
-        if (!(await checkAssetExists(chosen.url))) continue;
         try {
           const gltf = await loader.loadAsync(chosen.url);
           if (cancelled) return;
@@ -355,7 +346,21 @@ export function TourbillonAssembly({
               // Three's glossy specular-occlusion term approaches 1 head-on.
               // Retain local indirect shadow in the polished screw and jewel sinks.
               if (cloned.metalness > 0.8) {
+                const striped = matKey === 'cotes_de_geneve';
+                cloned.customProgramCacheKey = () => striped ? 'ao-anglage' : 'ao-metal';
                 cloned.onBeforeCompile = (shader) => {
+                  // Satin-grain the broad lands only. Polished bevels and
+                  // countersinks reflect a sharper strip of the same light tent.
+                  if (striped) {
+                    shader.vertexShader = 'varying float vBridgeLand;\n' + shader.vertexShader.replace(
+                      '#include <beginnormal_vertex>',
+                      '#include <beginnormal_vertex>\n vBridgeLand = smoothstep(.86, .995, abs(normal.z));',
+                    );
+                    shader.fragmentShader = 'varying float vBridgeLand;\n' + shader.fragmentShader.replace(
+                      '#include <roughnessmap_fragment>',
+                      '#include <roughnessmap_fragment>\n roughnessFactor = mix(.105, roughnessFactor, vBridgeLand);',
+                    );
+                  }
                   shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <aomap_fragment>',
                     `#include <aomap_fragment>
@@ -428,7 +433,7 @@ export function TourbillonAssembly({
   }, [config, kinematicsLoadedFromAsset, kinematicsRef, onAssetStatusChange]);
 
   // Apply PBR / X-Ray materials and independent 6-group Layer Visibility to every bound mesh
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!loadedScene) return;
 
     // Transparent shells share source textures but never mutate the opaque PBR materials.
@@ -592,7 +597,8 @@ export function TourbillonAssembly({
     );
   }
 
-  // Graceful Procedural Phase 1 Preview Fallback
+  // Never mount the isolated mechanism while the complete watch is downloading.
+  if (!proceduralFallback) return null;
   return (
     <group ref={stageRootRef} name="calibre_2160_procedural_root">
       <group rotation={[-Math.PI / 2, 0, 0]}>

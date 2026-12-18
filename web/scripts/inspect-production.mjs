@@ -25,16 +25,30 @@ try {
   });
   // Serve only the local production files from memory. No listening port or network.
   let omit = [];
+  let releaseGLB;
+  const glbGate = new Promise(resolveGate => { releaseGLB = resolveGate; });
+  let glbRequests = 0;
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname !== 'watch.test') return route.fulfill({status: 204});
     if (omit.some(prefix => url.pathname.includes(prefix))) return route.fulfill({status: 404});
+    if (url.pathname.endsWith('vc6000t_master.glb')) {
+      glbRequests++;
+      await glbGate;
+    }
     const file = resolve(dist, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
     if (!file.startsWith(dist + sep) || !mime[extname(file)]) return route.fulfill({status: 404});
     return route.fulfill({path: file, contentType: mime[extname(file)]});
   });
   await page.goto('https://watch.test/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('status').filter({hasText:'正在载入完整腕表'}).waitFor();
+  await page.locator('canvas').first().waitFor();
+  await page.waitForTimeout(700);
+  await page.screenshot({path:resolve(dest, 'startup.png')});
+  releaseGLB();
   await page.locator('.is-cad').filter({ hasText: 'Cycles AO' }).waitFor();
+  await page.locator('.watch-loading').waitFor({state:'detached'});
+  assert.equal(glbRequests, 1, 'cold boot must fetch the master only once');
   const click = name => page.getByRole('button', { name, exact: true }).click();
   const shot = async (name, frames = 12) => {
     await page.evaluate(async count => {
@@ -56,7 +70,6 @@ try {
     await shot('layers-' + theme, 2);
   };
   await click('暂停');
-  await click('正面表盘');
   await shot('dial-dark');
   const crop = () => page.screenshot({clip:{x:460,y:210,width:360,height:340}});
   const before = await crop();
@@ -79,6 +92,8 @@ try {
   await page.mouse.up({button:'middle'});
   await shot('flipped', 2);
   assert(!before.equals(await crop()), 'vertical drag must flip the dial');
+  await click('背透机芯');
+  await shot('caseback-dark');
   await page.locator('.watch-modes').getByText('轮系透视').click();
   await shot('train');
   await page.locator('.watch-modes').getByText('透明整表').click();
@@ -114,6 +129,10 @@ try {
     await page.locator('.is-cad').filter({hasText: badge}).waitFor();
     console.log('Fallback OK:', badge);
   }
+  omit.push('/assets/phase1/');
+  await page.reload({waitUntil: 'domcontentloaded'});
+  await page.getByText('Procedural MVP', {exact:true}).waitFor();
+  console.log('Fallback OK: procedural only after all assets fail');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

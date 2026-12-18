@@ -6,7 +6,7 @@ export type PlaybackSpeed = 1 | 0.1 | 0.02;
 
 export type CameraPresetId = 'dial' | 'caseback' | 'profile' | 'movement' | 'macro' | 'escapement' | 'reset';
 
-export type WatchAssetMode = 'phase3' | 'phase2' | 'phase1' | 'procedural';
+export type WatchAssetMode = 'loading' | 'phase3' | 'phase2' | 'phase1' | 'procedural';
 
 export type LayerGroupKey =
   | 'case_crystal'
