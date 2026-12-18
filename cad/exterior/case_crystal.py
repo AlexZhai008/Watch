@@ -16,7 +16,7 @@ from typing import Dict, List, Sequence, Tuple
 
 from build123d import (
     Axis,
-    Box,
+    chamfer,
     Compound,
     Cylinder,
     Edge,
@@ -126,7 +126,11 @@ def _build_single_lug_pos_xy() -> Solid:
         (16.20, -0.84),
     ]
     side_vecs = [Vector(LUG_INNER_HALF_WIDTH_MM, y, z) for y, z in side_yz]
-    side_edges = [Edge.make_line(side_vecs[i], side_vecs[(i + 1) % len(side_vecs)]) for i in range(len(side_vecs))]
+    side_edges = [
+        Edge.make_spline(side_vecs[:8], tangents=[(0,1,0),(0,0,-1)]),
+        Edge.make_spline(side_vecs[7:], tangents=[(0,0,-1),(0,-1,0)]),
+        Edge.make_line(side_vecs[-1], side_vecs[0]),
+    ]
     side_face = Face(Wire(side_edges))
     # Ensure extrusion goes toward +X
     side_solid = extrude(side_face, dir=Vector(1.0, 0.0, 0.0), amount=3.60)
@@ -148,7 +152,7 @@ def _build_single_lug_pos_xy() -> Solid:
     # Round the long inner silhouette but keep the spring-bar bearing face planar.
     lug = side_solid & plan_solid
     inner = [e for e in lug.edges() if abs(e.center().X-LUG_INNER_HALF_WIDTH_MM)<1e-6
-             and e.length > 1.0 and e.center().Z > 2.0]
+             and e.length > 5.0 and e.center().Z > 2.0]
     lug = fillet(inner, radius=0.095)
 
     # 3. Crisp Traditionnelle upper-outer stepped chamfer bevel along outer lug flank
@@ -225,8 +229,8 @@ def build_case_parts() -> Dict[str, Solid]:
             - "case_bezel": Slim polished Traditionnelle stepped bezel (Ø41.00 mm outer,
               Ø35.00 mm dial viewing opening, Z = +5.150 .. +7.050 mm, crystal seat step).
             - "case_caseback": Authentic fluted coin-edge exhibition caseback ring (Ø40.60 mm
-              outer with 72 perimeter coin flutes, Ø32.40 mm exhibition sapphire aperture,
-              6 recessed spanner tool notches, Z = -2.850 .. -0.950 mm).
+              outer with 176 perimeter coin flutes, Ø32.40 mm exhibition sapphire aperture,
+              7 recessed spanner tool notches, Z = -2.850 .. -0.950 mm).
             - "case_crown": Fluted 18K 5N pink gold winding crown at (+21.40, 0.00, +1.85 mm)
               (Ø5.80 × 3.00 mm, 24 crisp flutes + raised Maltese Cross relief on +X face).
     """
@@ -321,35 +325,29 @@ def build_case_parts() -> Dict[str, Solid]:
     ]
     cb_base = _revolve_rz(caseback_rz)
 
-    # 108 crisp, deeper coin-edge perimeter flutes (0.34 mm flute depth, visible from side & caseback!)
-    fluted_keep = _fluted_cylinder_z(
-        n_flutes=108,
-        r_valley=19.960,
-        r_peak=CASE_CASEBACK_RADIUS_MM,
-        z_min=-2.100,
-        z_max=-0.920,
-        samples_per_flute=4,
-    )
-    flute_envelope = Cylinder(radius=20.800, height=1.180).move(Location((0.0, 0.0, -1.510)))
-    flute_cutter = flute_envelope - fluted_keep
-    case_caseback = cb_base - flute_cutter
+    # Thin reeded band with polished lands on both sides, as in the profile.
+    fluted_keep = _fluted_cylinder_z(176, 20.115, CASE_CASEBACK_RADIUS_MM,
+                                     -1.805, -1.145, samples_per_flute=4)
+    envelope = Cylinder(20.8, 0.66).move(Location((0, 0, -1.475)))
+    case_caseback = cb_base - (envelope - fluted_keep)
 
-    # 6 recessed spanner tool notches spaced 60 deg apart on rear bezel face (Z = -2.850 mm)
-    notch_r = 18.000
-    notches: List[Solid] = []
-    for k in range(6):
-        ang_deg = 30.0 + 60.0 * k
-        ang_rad = math.radians(ang_deg)
-        nx = notch_r * math.cos(ang_rad)
-        ny = notch_r * math.sin(ang_rad)
-        # Radial width 0.78 mm, tangential length 1.75 mm, recessed 0.36 mm deep from Z = -2.850
-        n_box = (
-            Box(0.780, 1.750, 0.440)
-            .rotate(Axis.Z, ang_deg)
-            .move(Location((nx, ny, -2.850 + 0.140)))
-        )
-        notches.append(n_box)
-    case_caseback = case_caseback - Compound(children=notches)
+    # Seven widening key slots, registered to the crown and strap axes.
+    notch = _extrude_2d_poly([(17.14,-0.86), (19.66,-1.22), (19.66,1.22),
+                              (17.14,0.86)], -2.94, -2.46)
+    notch = fillet(notch.edges().filter_by(Axis.Z), radius=0.145)
+    notch = chamfer(notch.faces().sort_by(Axis.Z)[-1].edges(), length=0.055)
+    pitch = 360 / 7
+    case_caseback -= Compound(children=[notch.rotate(Axis.Z, 45 + pitch*k) for k in range(7)])
+
+    from cad.exterior.engraving import rear_inscription
+    # The number on this illustrative model belongs to the photographed example.
+    legends = ["VACHERON", "CONSTANTIN", "Au750", "1387360", "SWISS MADE", "6000T"]
+    cuts = [rear_inscription(t, 18.14, 45 + (k+0.5)*pitch, -2.85,
+                             1.20 if k != 2 else 1.06, inward=k in (2,3,4))
+            for k,t in enumerate(legends)]
+    star = _build_crown_maltese_relief(0, 0.075, 0, 0.53).rotate(Axis.Y,-90)
+    cuts.append(star.move(Location((18.14, 0, -2.87))).rotate(Axis.Z,45-pitch/2))
+    case_caseback -= Compound(children=cuts)
 
     # -----------------------------------------------------------------------
     # 4. Fluted 18K 5N Pink Gold Winding Crown (+21.40, 0.00, +1.85 mm, Ø5.80 × 3.00 mm)

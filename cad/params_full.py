@@ -4,7 +4,7 @@ Vacheron Constantin Traditionnelle Tourbillon Ref. 6000T/000R-B346 (Calibre 2160
 Shared Global Datum (1.0 CAD unit = 1.0 mm):
 - Origin (0, 0, 0): Watch & hands center axis; Z=0.000 is the Fixed 4th Wheel bottom plane.
 - +Y = 12 o'clock, +X = 3 o'clock, +Z = toward dial / front sapphire, -Z = toward caseback.
-- Tourbillon Core Center (6 o'clock): O_tourb = (0.000, -7.800, 0.000).
+- Tourbillon Core Center (6 o'clock): O_tourb = (0.000, -8.380, 0.000).
 - Movement Envelope: Ø31.000 mm (R <= 15.500 mm) x 5.650 mm (Z in [-1.100, +4.550 mm]).
   (Center hands pipes extend up to Z=+6.15 mm at r<=0.65 mm; 3 o'clock winding stem exits
    along +X to X=+20.20 mm at Y=0.00, Z=+1.850 mm.)
@@ -68,7 +68,7 @@ class MovementEnvelope:
     radius_mm: float = 15.500
     z_min_mm: float = -1.100
     z_max_mm: float = 4.550
-    tourbillon_center_xy: Tuple[float, float] = (0.000, -7.800)
+    tourbillon_center_xy: Tuple[float, float] = (0.000, -8.380)
     tourbillon_aperture_diameter_mm: float = 12.000
 
     # Phase 2 upgraded tourbillon peripheral drive ring (same Ø11.400 pitch circle, exact 60:1 closure!)
@@ -110,9 +110,23 @@ class GoingTrainSpec:
     z_ratchet: int = 60
     m_ratchet: float = 0.120                   # R_ratchet = 3.600 mm
 
+    # Reconstruction of the spoked winding wheel exposed at the right rear.
+    z_winding: int = 46
+
+    @property
+    def o_winding_xy(self) -> Tuple[float,float]:
+        d = (self.z_ratchet + self.z_winding)*self.m_ratchet/2
+        a = math.radians(203)
+        return (d*math.cos(a), self.a_barrel_center+d*math.sin(a))
+
+    @property
+    def ratio_winding_to_cage(self) -> float:
+        return -self.ratio_barrel_to_cage*self.z_ratchet/self.z_winding
+
     # Angular placement choices along right-hand showcase arc (deg)
-    third_angle_from_center_deg: float = 16.0  # upper-right (~2:30), clears barrel drum > 0.45 mm
-    fifth_angle_from_tourb_deg: float = 34.0   # lower-right (~5:00), cleanly feeds peripheral ring
+    # The open train is to the right in the rear view (crown on the left).
+    third_angle_from_center_deg: float = 164.0
+    fifth_angle_from_tourb_deg: float = 146.0
 
     @property
     def r_barrel(self) -> float:
@@ -199,7 +213,7 @@ class GoingTrainSpec:
         return _circle_circle_intersection(
             self.o_third_xy, self.a_third_fourth,
             self.o_fifth_xy, self.a_fourth_fifth,
-            pick_right=True,
+            pick_right=False,
         )
 
     # Exact kinematic ratios relative to tourbillon cage (cage = +1.0, CW=-Z)
@@ -287,8 +301,8 @@ class KeylessSpec:
 class PeripheralRotorSpec:
     outer_radius_mm: float = 15.400            # Ø30.80 mm (0.10 mm inside Ø31.00 movement)
     inner_radius_mm: float = 13.800            # Ø27.60 mm (0.30 mm outside Ø27.00 bridges)
-    mass_arc_deg: float = 155.0                # iconic Cal. 2160 heavy 22K gold crescent
-    mass_center_angle_deg: float = 210.0       # resting toward lower-left on caseback
+    mass_arc_deg: float = 170.0
+    mass_center_angle_deg: float = 275.0       # resting pose inferred from rear photograph
     guide_roller_count: int = 3
     guide_roller_angles_deg: Tuple[float, float, float] = (60.0, 180.0, 300.0)
     guide_roller_orbit_radius_mm: float = 13.420
@@ -401,7 +415,7 @@ def assert_full_movement_invariants() -> None:
         ("third", o3, TRAIN.r_third + 1.1 * TRAIN.m_third),
         ("fourth", o4, TRAIN.r_fourth + 1.1 * TRAIN.m_fourth),
         ("fifth", o5, TRAIN.r_fifth + 1.1 * TRAIN.m_fifth),
-        ("tourb_cage", ot, TRAIN.r_cage + 1.0 * TRAIN.m_fifth),
+        ("winding", TRAIN.o_winding_xy, TRAIN.m_ratchet * (TRAIN.z_winding/2+1.1)),
         ("minute_wheel", om, 0.5 * MOTION.m_stage_a * MOTION.z_minute_wheel + 0.14),
     ]
     for name, (wx, wy), r_out in wheels_r:
@@ -410,6 +424,9 @@ def assert_full_movement_invariants() -> None:
             f"Wheel {name} reaches R={max_r:.3f} mm (exceeds rotor clearance {ROTOR.inner_radius_mm - 0.10:.3f} mm)"
         )
 
+    # The drive ring overhangs the rear rotor in XY, on a higher axial plane.
+    assert FULL_AXIAL.fifth_cage_mesh_z[0] - FULL_AXIAL.rotor_ring_z[1] >= 0.10
+    assert math.hypot(*ot) + TRAIN.r_cage + 1.1 * TRAIN.m_fifth < ENVELOPE.radius_mm - 0.10
     # 4. Critical non-mating radial clearances
     # Barrel drum vs 3rd pinion shaft
     d_b_3 = math.hypot(o3[0] - ob[0], o3[1] - ob[1])

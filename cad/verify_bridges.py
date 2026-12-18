@@ -6,7 +6,7 @@ from cad.movement.plates_bridges import build_bridges_and_jewels_parts
 
 def verify_bridges():
     parts = build_bridges_and_jewels_parts()
-    plates = [parts[name] for name in ("bridge_barrel", "bridge_train", "bridge_tourbillon_lower")]
+    plates = [parts[name] for name in ("bridge_barrel", "bridge_winding", "bridge_train", "bridge_tourbillon_lower")]
     for plate in plates:
         if not plate.is_valid or len(plate.solids()) != 1:
             raise ValueError("A bridge is invalid or disconnected")

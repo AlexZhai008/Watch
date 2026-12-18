@@ -9,12 +9,11 @@ at t=0 and zero tooth slip in real-time Web3D animation.
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
-from build123d import Axis, Cylinder, Location, Solid
+from build123d import Axis, Cylinder, Edge, Face, Location, Solid, Wire, chamfer, extrude, fillet
 
 from cad.horology.gears import (
-    _extrude_2d_pts,
     build_epicycloidal_wheel,
     build_horological_pinion,
 )
@@ -83,15 +82,24 @@ def _spoked_wheel(
             ao0, ao1 = a0 + m_out, a1 - m_out
             if ai1 <= ai0 + 0.05 or ao1 <= ao0 + 0.05:
                 continue
-            pts: List[Tuple[float, float]] = []
-            steps = 7
-            for k in range(steps + 1):
-                ang = ai0 + (ai1 - ai0) * (k / steps)
-                pts.append((hub_r * math.cos(ang), hub_r * math.sin(ang)))
-            for k in range(steps + 1):
-                ang = ao1 - (ao1 - ao0) * (k / steps)
-                pts.append((rim_inner_r * math.cos(ang), rim_inner_r * math.sin(ang)))
-            wheel = wheel - _extrude_2d_pts(pts, z_min - 0.05, z_max + 0.05)
+            def point(r, a):
+                return (r * math.cos(a), r * math.sin(a), z_min - 0.05)
+
+            mid = (a0 + a1) / 2
+            u, v = point(hub_r, ai0), point(hub_r, ai1)
+            w, t = point(rim_inner_r, ao1), point(rim_inner_r, ao0)
+            window = Face(Wire([
+                Edge.make_three_point_arc(u, point(hub_r, mid), v), Edge.make_line(v, w),
+                Edge.make_three_point_arc(w, point(rim_inner_r, mid), t), Edge.make_line(t, u),
+            ]))
+            tool = extrude(window, dir=(0, 0, 1), amount=h + 0.10)
+            tool = fillet(tool.edges().filter_by(Axis.Z), radius=0.065)
+            wheel = wheel - tool
+
+        # A narrow polished bevel on both sides, strictly inside the dedendum.
+        lips = [e for e in wheel.edges() if e.bounding_box().size.Z < 1e-6
+                and all(math.hypot(v.X, v.Y) <= rim_inner_r + 1e-6 for v in e.vertices())]
+        wheel = chamfer(lips, length=min(0.024, 0.12 * h))
 
     if bore_r > 0.01:
         wheel = wheel - Cylinder(radius=bore_r, height=h + 0.2).move(Location((0, 0, z_mid)))
@@ -208,6 +216,15 @@ def build_going_train_groups() -> Dict[str, Dict[str, Solid]]:
         phase_rad=0.0,
         backlash_mm=0.012,
     )
+    # The exposed six-spoke wheel is on the ratchet plane, not on the
+    # train bridge. Use the actual centre distance and mesh phase.
+    winding = _spoked_wheel(
+        TRAIN.z_winding, TRAIN.m_ratchet, zr0, zr1, 2.36, 0.65, 0.19,
+        spokes=6, spoke_w=0.145, backlash_mm=0.013,
+        phase_rad=compute_mesh_phase_rad(ob, TRAIN.o_winding_xy, TRAIN.z_ratchet, TRAIN.z_winding),
+    )
+    winding_arbor = Cylinder(0.189,0.40).move(Location((0,0,-0.29)))
+    winding_arbor += Cylinder(0.132,0.60).move(Location((0,0,-0.56)))
     # Decorative recessed center cap on ratchet wheel
     ratchet = ratchet - Cylinder(radius=2.60, height=0.06).move(Location((0, 0, zr0 + 0.02)))
     barrel_arbor = (
@@ -432,6 +449,7 @@ def build_going_train_groups() -> Dict[str, Dict[str, Solid]]:
     keyless_steel = stem + sliding_pinion + winding_pinion + crown_wheel + click
 
     return {
+        "winding_wheel": {"winding_wheel_body": winding, "winding_arbor": winding_arbor},
         "mainspring_barrel": {
             "barrel_drum": drum,
             "barrel_ratchet_arbor": barrel_ratchet_arbor,

@@ -1,165 +1,56 @@
-"""Calibre 2160 22K Gold Peripheral Oscillating Weight & Captive Guide Rollers (Phase 3).
-
-Ref. 6000T / Calibre 2160 caseback parity (`docs/reference_photos/03_2160_caseback.png`):
-- Annular steel carrier ring (R = 13.80..15.26 mm, Z = +0.05..+0.35 mm)
-- Heavy 155-degree 22K gold oscillating weight (R_out = 15.32 mm -> 0.28 mm radial clearance
-  to Ø31.20 mm case cavity!) featuring:
-  * Crisp twin chevron / guilloché fluted outer wings (40 deg on each end)
-  * Smooth brushed central nameplate tablet (75 deg center arc framed by raised border lips)
-    for `VACHERON CONSTANTIN` engraving
-- 3 peripheral synthetic ruby guide rollers (60 / 180 / 300 deg) seated inside recessed
-  mainplate outer-shelf pockets on short captive pins (ZERO dangling pins in open air!).
-"""
+"""Calibre 2160 peripheral weight and guide rollers, reconstructed from the rear photo."""
 
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
-from build123d import Cylinder, Location, Solid
+from build123d import Axis, Compound, Cylinder, Face, Location, Solid, Vertex, Wire, revolve
 
-from cad.horology.gears import _extrude_2d_pts, build_horological_pinion
+from cad.exterior.engraving import rear_inscription
+from cad.horology.gears import build_horological_pinion
 from cad.params_full import FULL_AXIAL, ROTOR
+from cad.parts.tourbillon_mvp import _slotted_screw
 
 
-def _annular_sector_solid(
-    r_in: float,
-    r_out: float,
-    ang_start_deg: float,
-    ang_end_deg: float,
-    z_min: float,
-    z_max: float,
-    steps: int = 64,
-) -> Solid:
-    """Create a smooth annular arc solid between r_in and r_out."""
-    pts: List[Tuple[float, float]] = []
-    a0 = math.radians(ang_start_deg)
-    a1 = math.radians(ang_end_deg)
-    for k in range(steps + 1):
-        a = a0 + (a1 - a0) * (k / steps)
-        pts.append((r_out * math.cos(a), r_out * math.sin(a)))
-    for k in range(steps + 1):
-        a = a1 - (a1 - a0) * (k / steps)
-        pts.append((r_in * math.cos(a), r_in * math.sin(a)))
-    return _extrude_2d_pts(pts, z_min, z_max)
-
-
-def _chevron_rib_solid(
-    r_in: float,
-    r_out: float,
-    ang_center_deg: float,
-    half_width_deg: float,
-    chevron_skew_deg: float,
-    z_min: float,
-    z_max: float,
-) -> Solid:
-    """Build a single 3D V-chevron guilloché rib spanning r_in -> r_mid -> r_out."""
-    r_mid = 0.5 * (r_in + r_out)
-    a_c = math.radians(ang_center_deg)
-    da = math.radians(half_width_deg)
-    sk = math.radians(chevron_skew_deg)
-
-    # V-shaped chevron polygon pointing along +theta at r_mid
-    pts = [
-        (r_in * math.cos(a_c - da), r_in * math.sin(a_c - da)),
-        (r_mid * math.cos(a_c + sk - da), r_mid * math.sin(a_c + sk - da)),
-        (r_out * math.cos(a_c - da), r_out * math.sin(a_c - da)),
-        (r_out * math.cos(a_c + da), r_out * math.sin(a_c + da)),
-        (r_mid * math.cos(a_c + sk + da), r_mid * math.sin(a_c + sk + da)),
-        (r_in * math.cos(a_c + da), r_in * math.sin(a_c + da)),
-    ]
-    return _extrude_2d_pts(pts, z_min, z_max)
+def _sector(inner, outer, start, end, bottom, top):
+    profile = Wire.make_polygon([(inner,0,bottom), (outer,0,bottom),
+                                 (outer,0,top), (inner,0,top)], close=True)
+    return revolve(Face(profile), axis=Axis.Z, revolution_arc=end-start).rotate(Axis.Z, start)
 
 
 def build_peripheral_rotor_parts() -> Dict[str, Solid]:
-    """Build the rotating `peripheral_rotor` assembly (coaxial at (0, 0, 0))."""
-    zm0, zm1 = FULL_AXIAL.rotor_mass_z    # -0.950 .. +0.050 mm
-    zr0, zr1 = FULL_AXIAL.rotor_ring_z    # +0.050 .. +0.350 mm
-    r_in = ROTOR.inner_radius_mm          # 13.800 mm
-    r_out = 15.320                        # 0.280 mm radial clearance to Ø31.20 mm case cavity!
+    z, top = FULL_AXIAL.rotor_mass_z
+    lo, hi = FULL_AXIAL.rotor_ring_z
+    inner, outer = ROTOR.inner_radius_mm, 15.32
+    carrier = _sector(inner, outer-0.06, 0, 360, lo+0.002, hi)
+    mid, half = ROTOR.mass_center_angle_deg, ROTOR.mass_arc_deg/2
+    a, b = mid-half, mid+half
+    mass = _sector(inner+0.04, outer, a,b, z+0.13,top)
+    mass += _sector(13.89,14.025,a,b,z,z+0.14)
+    mass += _sector(15.135,15.27,a,b,z,z+0.14)
+    for start,end in [(a,a+5), (mid-41,mid+41), (b-5,b)]:
+        mass += _sector(13.99,15.17,start,end,z+0.012,z+0.14)
 
-    # 1. Steel annular carrier ring (full 360 deg, Z = +0.052..+0.350 mm)
-    ring_outer = Cylinder(radius=r_out - 0.06, height=zr1 - zr0 - 0.002).move(
-        Location((0, 0, zr0 + 0.002 + 0.5 * (zr1 - zr0 - 0.002)))
-    )
-    ring_inner = Cylinder(radius=r_in, height=(zr1 - zr0) + 0.2).move(
-        Location((0, 0, 0.5 * (zr0 + zr1)))
-    )
-    carrier_ring = ring_outer - ring_inner
-
-    # 2. Iconic 155-degree sculpted 22K Gold Oscillating Weight Crescent (Z = -0.95..+0.05 mm)
-    a_mid = ROTOR.mass_center_angle_deg   # 210 deg
-    half_arc = 0.5 * ROTOR.mass_arc_deg   # 77.5 deg
-    a_start = a_mid - half_arc
-    a_end = a_mid + half_arc
-
-    # Base heavy gold crescent body with subtle outer & inner stepped bevels
-    gold_main = _annular_sector_solid(
-        r_in=r_in + 0.04,
-        r_out=r_out,
-        ang_start_deg=a_start,
-        ang_end_deg=a_end,
-        z_min=zm0 + 0.16,
-        z_max=zm1,
-        steps=80,
-    )
-    # Raised polished outer & inner border frame rails on caseback (-Z) face
-    gold_rim_out = _annular_sector_solid(
-        r_in=r_out - 0.24,
-        r_out=r_out - 0.04,
-        ang_start_deg=a_start + 1.0,
-        ang_end_deg=a_end - 1.0,
-        z_min=zm0,
-        z_max=zm0 + 0.17,
-        steps=72,
-    )
-    gold_rim_in = _annular_sector_solid(
-        r_in=r_in + 0.08,
-        r_out=r_in + 0.28,
-        ang_start_deg=a_start + 1.0,
-        ang_end_deg=a_end - 1.0,
-        z_min=zm0,
-        z_max=zm0 + 0.17,
-        steps=72,
-    )
-    # Smooth brushed central nameplate tablet (75 deg center arc, raised flush with border rails!)
-    tablet_half = 37.5
-    gold_tablet = _annular_sector_solid(
-        r_in=r_in + 0.26,
-        r_out=r_out - 0.22,
-        ang_start_deg=a_mid - tablet_half,
-        ang_end_deg=a_mid + tablet_half,
-        z_min=zm0 + 0.02,
-        z_max=zm0 + 0.17,
-        steps=48,
-    )
-
-    gold_mass = gold_main + gold_rim_out + gold_rim_in + gold_tablet
-
-    # Twin chevron guilloché outer wings (matching 03_2160_caseback.png!)
-    wing_ranges = [
-        (a_start + 3.0, a_mid - tablet_half - 2.5, +2.0),   # Wing 1
-        (a_mid + tablet_half + 2.5, a_end - 3.0, -2.0),     # Wing 2 (mirrored chevron)
-    ]
-    n_chevrons = 10
-    for w_lo, w_hi, skew in wing_ranges:
-        for k in range(n_chevrons):
-            ang = w_lo + (w_hi - w_lo) * (k / (n_chevrons - 1))
-            rib = _chevron_rib_solid(
-                r_in=r_in + 0.26,
-                r_out=r_out - 0.22,
-                ang_center_deg=ang,
-                half_width_deg=0.85,
-                chevron_skew_deg=skew,
-                z_min=zm0,
-                z_max=zm0 + 0.17,
-            )
-            gold_mass = gold_mass + rib
-
-    return {
-        "rotor_gold_mass": gold_mass,
-        "rotor_carrier_ring": carrier_ring,
-    }
+    # Two rows of individually cut, four-sided clous de Paris on each wing.
+    motifs = []
+    for r in (14.305, 14.855):
+        foot = Wire.make_polygon([(r+x,y,z+0.135) for x,y in
+                                  [(-0.26,-0.26),(0.26,-0.26),(0.26,0.26),(-0.26,0.26)]])
+        stud = Solid.make_loft([foot, Vertex(r,0,z+0.005)], ruled=True)
+        for side in (-1,1):
+            for i in range(18):
+                motifs.append(stud.rotate(Axis.Z, mid + side*(42.2 + i*36.55/17)))
+    mass = mass.fuse(*motifs)
+    mass -= rear_inscription("VACHERON   CONSTANTIN", 14.58, mid, z+0.012, 0.98, inward=True)
+    screws = []
+    for offset in [-82.5,-37,37,82.5]:
+        angle = math.radians(mid+offset)
+        x,y = 14.58*math.cos(angle), 14.58*math.sin(angle)
+        mass -= Cylinder(0.425,0.25).move(Location((x,y,z+0.085)))
+        screws.append(_slotted_screw(x,y,z+0.028,z+0.21,0.76,offset*1.6,rear=True))
+    return {"rotor_gold_mass": mass, "rotor_carrier_ring": carrier,
+            "rotor_carrier_screws": Compound(children=screws)}
 
 
 def build_rotor_support_parts() -> Dict[str, Solid]:

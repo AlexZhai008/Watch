@@ -2,12 +2,12 @@
 (Vacheron Constantin Traditionnelle Tourbillon Ref. 6000T/000R-B346 / Calibre 2160).
 
 Verification Gates:
-1. B-Rep Validity & Volume: all 57 solids `.is_valid == True` and `volume > 0`.
+1. B-Rep Validity & Volume: all named parts `.is_valid == True` and `volume > 0`.
 2. STEP Round-Trip & Outer Watch Envelope: re-import `out/phase2/vc6000t_full.step`,
    verify solid integrity & exact Ref. 6000T envelope (Ø41.00 mm bezel, 10.400 mm height).
 3. Parametric Invariants, Exact 60:1 Going Train & 12:1 Motion Works Closure, Center Distances.
 4. Dynamic Kinematic Sweeps (`solid_a & solid_b` < 1e-6 mm^3 hard gate):
-   - All 7 Going Train & Motion Works gear meshes swept across 1 full tooth pitch (12 steps each)
+   - All 8 winding, going train & motion works gear meshes swept across 1 full tooth pitch (12 steps each)
    - Full 360 deg sweep (every 30 deg) of 22K Peripheral Rotor against movement & case
    - Full 360 deg sweep (every 30 deg) of Dauphine Hour & Minute Hands against dial, indices & crystal
    - Full 360 deg sweep (every 30 deg) of upgraded Z=120 Tourbillon Cage against mainplate, bridges & case
@@ -143,8 +143,9 @@ def check_invariants() -> Tuple[bool, List[str]]:
     if abs(planetary_ratio - 10.0) > 1e-9:
         issues.append(f"Planetary ratio {planetary_ratio} != 10.0")
 
-    # Verify all 7 mating center distances
+    # Verify all 8 mating center distances
     pairs = [
+        ("Ratchet <-> Winding", TRAIN.o_barrel_xy,TRAIN.o_winding_xy,0.5*TRAIN.m_ratchet*(TRAIN.z_ratchet+TRAIN.z_winding)),
         ("Barrel <-> Center", TRAIN.o_barrel_xy, TRAIN.o_center_xy, TRAIN.a_barrel_center),
         ("Center <-> 3rd", TRAIN.o_center_xy, TRAIN.o_third_xy, TRAIN.a_center_third),
         ("3rd <-> 4th", TRAIN.o_third_xy, TRAIN.o_fourth_xy, TRAIN.a_third_fourth),
@@ -172,10 +173,12 @@ def check_dynamic_sweeps(
     t0 = time.perf_counter()
     issues: List[str] = []
 
-    # --- Sweep A: All 7 Gear Train & Motion Works Meshes across 1 full tooth pitch (12 steps each) ---
-    print("  [A] 7 Going Train & Motion Works Gear Meshes (12 steps per tooth pitch)...", flush=True)
+    # --- Sweep A: All 8 winding, going train and motion works meshes across 1 full tooth pitch (12 steps each) ---
+    print("  [A] 8 winding, going train & motion works Gear Meshes (12 steps per tooth pitch)...", flush=True)
     gear_meshes = [
         # (label, gA, partA, ratioA, pitchDegA, gB, partB, ratioB)
+        ("Ratchet <-> Winding wheel (Z=60:46)", "mainspring_barrel", "barrel_ratchet_arbor",
+         TRAIN.ratio_barrel_to_cage, 360.0/TRAIN.z_ratchet, "winding_wheel", "winding_wheel_body", TRAIN.ratio_winding_to_cage),
         ("5th <-> Cage Ring (Z=20:120)", "fifth_wheel", "fifth_wheel_body", -6.0, 360.0 / 20.0,
          "tourbillon_cage", "cage_peripheral_ring", 1.0),
         ("4th <-> 5th Pinion (Z=60:10)", "fourth_transfer_wheel", "fourth_wheel_body", 1.0, 360.0 / 60.0,
@@ -271,8 +274,8 @@ def check_dynamic_sweeps(
                         issues.append(f"HAND INTERFERENCE {hname} <-> {tg}.{tn}: {v:.7f} mm^3 at {ang:.0f} deg")
     print(f"      [{'PASS' if worst_hand < MAX_INTERSECTION_VOLUME_MM3 else 'FAIL'}] Hands 360 deg max_vol={worst_hand:.9f} mm^3 {worst_hand_ctx}", flush=True)
 
-    # --- Sweep D: Upgraded Z=120 Tourbillon Cage full 360 deg sweep at (0, -7.800) ---
-    print("  [D] Tourbillon Cage (Z=120 ring) 360 deg sweep at (0, -7.800) vs movement/case/dial...", flush=True)
+    # --- Sweep D: Upgraded Z=120 Tourbillon Cage full 360 deg sweep at the cage pivot ---
+    print("  [D] Tourbillon Cage (Z=120 ring) 360 deg sweep at the cage pivot vs movement/case/dial...", flush=True)
     cage_targets = ["mainplate", "bridges", "upper_bridge", "fixed_fourth_wheel", "dial", "case_midcase"]
     c_static = {
         g: [(n, _place(s, 0.0, pivots[g])) for n, s in raw_groups[g].items()]

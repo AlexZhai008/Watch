@@ -2,11 +2,11 @@
 Vacheron Constantin Traditionnelle Tourbillon Ref. 6000T/000R-B346 (Calibre 2160).
 
 Assembles:
-- Phase 1 Verified Core 5-Piece Tourbillon positioned at (0.000, -7.800, 0.000)
+- Phase 1 Verified Core 5-Piece Tourbillon positioned at (0.000, -8.380, 0.000)
   (with peripheral drive ring upgraded to Z_cage=120, m=0.095 -> exact 60.000000:1 closure!)
 - Full Calibre 2160 Going Train, Mainspring Barrel, 12:1 Motion Works & Keyless Works
 - 22K Gold Peripheral Oscillating Weight + 3 Ruby Guide Rollers
-- Perlage Mainplate + 3 Sculpted Côtes de Genève Bridges + Rubies + Chatons + Blued Screws
+- Perlage Mainplate + 4 Sculpted Côtes de Genève Bridges + Rubies + Chatons + Blued Screws
 - Exterior Silvered Opaline Dial, Applied 18K Indices/Maltese Cross, Faceted Dauphine Hands
 - 18K 5N Pink Gold Stepped Case (Ø41.00 x 10.40 mm), Fluted Caseback, Crown & AR Sapphires
 
@@ -103,7 +103,7 @@ FULL_MATERIAL_PREFIX_RULES: Dict[str, str] = {
     "bridge_steel_screws": "black_polished_steel",
     "bridge_": "cotes_de_geneve",
     "mainplate": "perlage",
-    "cage_peripheral_": "satin_gold_5n",
+    "cage_peripheral_": "brushed_rhodium_steel",
     "cage_": "brushed_rhodium_steel",
     "fixed_fourth_": "satin_gold_5n",
     "balance_wheel_": "satin_gold_5n",
@@ -114,6 +114,7 @@ FULL_MATERIAL_PREFIX_RULES: Dict[str, str] = {
     "rotor_gold_": "gold_22k_rotor",
     "rotor_carrier_": "brushed_rhodium_steel",
     "rotor_support_": "escapement_steel",
+    "winding_wheel_body": "satin_brass",
     "barrel_drum": "satin_brass",
     "barrel_ratchet_": "brushed_rhodium_steel",
     "center_wheel_": "satin_brass",
@@ -129,7 +130,7 @@ FULL_MATERIAL_PREFIX_RULES: Dict[str, str] = {
     "hour_wheel_": "satin_brass",
     "keyless_": "escapement_steel",
     "dial_plate": "silver_opaline_dial",
-    "dial_tourbillon_ring": "pink_gold_5n_polished",
+    "dial_tourbillon_ring": "brushed_rhodium_steel",
     "dial_indices": "pink_gold_5n_polished",
     "hour_hand": "pink_gold_5n_polished",
     "minute_hand": "pink_gold_5n_polished",
@@ -189,11 +190,11 @@ def build_full_watch_groups(
     assert_parametric_invariants()
     assert_full_movement_invariants()
 
-    tx, ty = ENVELOPE.tourbillon_center_xy  # (0.0, -7.800)
+    tx, ty = ENVELOPE.tourbillon_center_xy  # (0.0, -8.380)
     xe, ye = ESCAPEMENT.o_escape_xy
     xp, yp = ESCAPEMENT.o_pallet_xy
 
-    # --- A. 6 o'clock Tourbillon Core (all placed relative to (0, -7.800)) ---
+    # --- A. 6 o'clock Tourbillon Core (all placed relative to (0, -8.380)) ---
     fourth_parts = build_fixed_fourth_wheel_parts()
     cage_parts = build_phase2_tourbillon_cage_parts()
     escape_parts = build_escape_wheel_parts(escape_phase_deg=ESCAPE_INITIAL_PHASE_DEG)
@@ -229,6 +230,7 @@ def build_full_watch_groups(
     o5 = TRAIN.o_fifth_xy
     om = MOTION.o_minute_wheel_xy
 
+    n_winding = Compound(label="winding_wheel", children=_tag_parts(train_groups["winding_wheel"])).moved(Location((*TRAIN.o_winding_xy,0)))
     n_barrel = Compound(label="mainspring_barrel", children=_tag_parts(train_groups["mainspring_barrel"])).moved(Location((ob[0], ob[1], 0.0)))
     n_center = Compound(label="center_wheel", children=_tag_parts(train_groups["center_wheel"]))
     n_third = Compound(label="third_wheel", children=_tag_parts(train_groups["third_wheel"])).moved(Location((o3[0], o3[1], 0.0)))
@@ -279,6 +281,7 @@ def build_full_watch_groups(
             n_cage,
             n_upper_bridge,
             n_barrel,
+            n_winding,
             n_center,
             n_third,
             n_fourth_tr,
@@ -337,6 +340,7 @@ def build_full_watch_groups(
         "hairspring": (tx, ty),
         "upper_bridge": (tx, ty),
         "mainspring_barrel": ob,
+        "winding_wheel": TRAIN.o_winding_xy,
         "center_wheel": oc,
         "third_wheel": o3,
         "fourth_transfer_wheel": o4,
@@ -553,7 +557,7 @@ def build_phase2_kinematics_manifest() -> dict:
             "material_id": "hairspring_alloy",
         },
         "nodes": [
-            # Tourbillon core at (0, -7.800)
+            # Tourbillon core at (0, -8.380)
             _node("fixed_fourth_wheel", "vc6000t_full", "static", "tourbillon", (tx, ty), AXIAL.fixed_fourth_wheel, "fixed_fourth_wheel", "satin_gold_5n", 0.0),
             _node("tourbillon_cage", "vc6000t_full", "cage", "tourbillon", (tx, ty), (0.0, AXIAL.blued_screw_head[1]), "tourbillon_cage", "brushed_rhodium_steel", 1.0),
             _node("escape_wheel", "tourbillon_cage", "escape_wheel", "tourbillon", (xe, ye), (0.02, 2.22), "escape_wheel", "escapement_steel", 10.0),
@@ -562,6 +566,7 @@ def build_phase2_kinematics_manifest() -> dict:
             _node("hairspring", "tourbillon_cage", "hairspring_procedural", "tourbillon", (0.0, 0.0), AXIAL.hairspring_envelope, "hairspring", "hairspring_alloy"),
             _node("upper_bridge", "vc6000t_full", "static", "tourbillon", (tx, ty), (AXIAL.upper_bar_bridge[0], AXIAL.upper_cap_jewel[1]), "upper_bridge", "black_polished_steel"),
             # Going train & barrel
+            _node("winding_wheel","vc6000t_full","gear","gear_train",TRAIN.o_winding_xy,(-0.86,-0.09),"barrel_ratchet","satin_brass",TRAIN.ratio_winding_to_cage),
             _node("mainspring_barrel", "vc6000t_full", "gear", "gear_train", ob, (-0.42, 2.35), "barrel_ratchet", "satin_brass", TRAIN.ratio_barrel_to_cage),
             _node("center_wheel", "vc6000t_full", "gear", "gear_train", oc, (-0.86, 3.58), "going_train", "satin_brass", TRAIN.ratio_center_to_cage),
             _node("third_wheel", "vc6000t_full", "gear", "gear_train", o3, (-0.84, 2.88), "going_train", "satin_brass", TRAIN.ratio_third_to_cage),

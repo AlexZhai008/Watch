@@ -126,78 +126,41 @@ def build_fixed_fourth_wheel_parts() -> Dict[str, Solid]:
 # 2. Maltese Cross Tourbillon Cage (Calibre 2160 Signature)
 # ---------------------------------------------------------------------------
 def _build_maltese_cross_upper(z_min: float, z_max: float) -> Solid:
-    """Build iconic Vacheron Constantin slender openworked 4-arm Maltese Cross upper carriage.
+    """Four pierced swallowtails. The triangular windows run out to the V ends."""
+    h = z_max-z_min
+    mid = (z_min+z_max)*0.5
+    def pad(x,y,r):
+        return Cylinder(r,h).move(Location((x,y,mid)))
 
-    Refined per `docs/reference_photos/02_6000t_tourbillon_macro.png`:
-    - Ultra-slender outer carrier rim (R=4.74..5.16 mm, Z=3.45..3.64) seating all 3 pillars
-    - Razor-crisp, slender openworked 4-arm Maltese Cross (Z=3.48..3.84 mm) with generous
-      triangular arm cutouts revealing the golden spoked balance wheel & Breguet hairspring,
-      stepped upper anglage bevel, and delicate central jewel ring (bore Ø1.40 mm).
-    """
-    z_ring_hi = z_min + 0.190
-    z_mid_ring = 0.5 * (z_min + z_ring_hi)
-    # Slender outer carrier ring connecting the 3 pillars at r = 4.95 mm
-    carrier_outer = Cylinder(radius=5.160, height=z_ring_hi - z_min).move(Location((0, 0, z_mid_ring)))
-    carrier_inner = Cylinder(radius=4.740, height=(z_ring_hi - z_min) + 0.2).move(Location((0, 0, z_mid_ring)))
-    carrier_ring = carrier_outer - carrier_inner
-
-    # Build the 4 slender openworked Maltese Cross arms (0, 90, 180, 270 deg)
-    cross_arms: List[Solid] = []
-    z_arm_lo = z_min + 0.030
-    z_arm_hi = z_max - 0.010
-    for k in range(CAGE.maltese_arms):
-        ang = math.radians(k * 90.0)
-        # Sleeker, sharper Vacheron Constantin Maltese Cross silhouette matching 02_6000t_tourbillon_macro.png
-        arm_local = [
-            (0.86, -0.26),
-            (1.90, -0.24),
-            (3.15, -0.48),
-            (4.35, -0.94),
-            (5.46, -1.52),   # crisp outer swallowtail corner
-            (5.56, -1.36),   # outer corner bevel
-            (4.68,  0.00),   # deep classic Maltese V-notch inward apex
-            (5.56,  1.36),
-            (5.46,  1.52),
-            (4.35,  0.94),
-            (3.15,  0.48),
-            (1.90,  0.24),
-            (0.86,  0.26),
-        ]
-        arm_pts = [_rot2d(x, y, ang) for x, y in arm_local]
-        arm_solid = _extrude_2d_pts(arm_pts, z_arm_lo, z_arm_hi)
-
-        # Generous openworked triangular window inside each arm so balance wheel & hairspring shine through!
-        cut_local = [
-            (1.42, -0.09),
-            (3.75, -0.52),
-            (4.34,  0.00),
-            (3.75,  0.52),
-            (1.42,  0.09),
-        ]
-        cut_pts = [_rot2d(x, y, ang) for x, y in cut_local]
-        arm_cut = _extrude_2d_pts(cut_pts, z_min - 0.05, z_max + 0.05)
-        arm = arm_solid - arm_cut
-        cross_arms.append(chamfer(arm.faces().sort_by(Axis.Z)[-1].edges(), length=0.025))
-
-    # Central slender sculpted ring boss
-    z_mid = 0.5 * (z_arm_lo + z_arm_hi)
-    center_boss = Cylinder(radius=1.080, height=z_arm_hi - z_arm_lo).move(Location((0, 0, z_mid)))
-
-    # Petite boss pad on the 12 o'clock (90 deg) arm at r=4.95 for the iconic blued small-seconds screw
-    screw_pad = Cylinder(radius=0.440, height=z_arm_hi - z_arm_lo).move(
-        Location((0.0, CAGE.blued_screw_orbit_radius_mm, z_mid))
-    )
-
-    upper = carrier_ring + center_boss + screw_pad
-    for arm in cross_arms:
-        upper = upper + arm
-
-    # Clear central bore (Ø1.400 mm) so balance staff passes through with generous clearance
-    center_bore = Cylinder(
-        radius=0.5 * CAGE.maltese_center_bore_diameter_mm,
-        height=(z_max - z_min) + 0.2,
-    ).move(Location((0, 0, z_mid)))
-    return upper - center_bore
+    # The outer point, the return at the screw and the pierced inner edge
+    # are separate dimensions. No solid carrier band crosses the arm ends.
+    outside = [(0.80,-0.36),(1.39,-0.50),(4.94,-2.19),(5.05,-2.13),
+               (4.48,-0.52),(4.46,0.52),(5.05,2.13),(4.94,2.19),
+               (1.39,0.50),(0.80,0.36)]
+    opening = [(1.18,-0.178),(4.68,-1.846),(4.232,-0.478),
+               (4.232,0.478),(4.68,1.846),(1.18,0.178)]
+    arm = _extrude_2d_pts(outside,z_min,z_max)
+    arm -= _extrude_2d_pts(opening,z_min-0.05,z_max+0.05)
+    arm += pad(CAGE.blued_screw_orbit_radius_mm,0,0.50)
+    arm += _oriented_bar((4.32,0),(5.07,0),0.72,z_min,z_max)
+    upper = pad(0,0,1.105)
+    for angle in (0,90,180,270):
+        upper += arm.rotate(Axis.Z,angle)
+    # Two short ears beneath the tips join the 60/300 degree pillars.
+    for x,y in CAGE.pillar_positions_xy:
+        if x>0:
+            yy = math.copysign(4.72,y)
+            upper += _oriented_bar((1.87,yy),(x,y),0.39,z_min,z_min+0.16)
+            upper += Cylinder(0.319,0.16).move(Location((x,y,z_min+0.08)))
+    upper -= Cylinder(0.5*CAGE.maltese_center_bore_diameter_mm,h+0.2).move(Location((0,0,mid)))
+    upper = chamfer(upper.faces().sort_by(Axis.Z)[-1].edges(),length=0.026)
+    # Three polished screw heads and one blue seconds screw at twelve.
+    for angle in (0,180,270):
+        head = _slotted_screw(CAGE.blued_screw_orbit_radius_mm,0,z_max-0.012,
+                              AXIAL.blued_screw_head[1],0.785,angle*0.36+22)
+        upper += head.rotate(Axis.Z,angle)
+    assert len(upper.solids())==1 and upper.is_valid
+    return upper
 
 
 def build_tourbillon_cage_parts() -> Dict[str, Solid]:
@@ -209,9 +172,9 @@ def build_tourbillon_cage_parts() -> Dict[str, Solid]:
     pillars_xy = CAGE.pillar_positions_xy
 
     # --- A. Lower Carriage Plate + Central Pivot Hub + Banking Pins ---
-    # Outer ring R=4.68..5.22 mm (meets peripheral drive ring at 5.225 with 0.005 mm clean seam)
+    # Outer ring R=4.908..5.22 mm (meets peripheral drive ring at 5.225 with 0.005 mm clean seam)
     lo_outer = Cylinder(radius=5.220, height=z_lo1 - z_lo0).move(Location((0, 0, z_lo_mid)))
-    lo_inner = Cylinder(radius=4.680, height=(z_lo1 - z_lo0) + 0.2).move(Location((0, 0, z_lo_mid)))
+    lo_inner = Cylinder(radius=4.908, height=(z_lo1 - z_lo0) + 0.2).move(Location((0, 0, z_lo_mid)))
     lo_ring = lo_outer - lo_inner
 
     # Central hub + downward pivot tube (Ø1.100 mm, Z=0.000..0.550 mm clearing Fixed 4th Ø1.60 bore)
@@ -224,7 +187,7 @@ def build_tourbillon_cage_parts() -> Dict[str, Solid]:
     # 3 primary radial arms connecting center hub to pillars (60, 180, 300 deg)
     lo_body = lo_ring + lo_hub + pivot_tube
     for px, py in pillars_xy:
-        lo_body = lo_body + _oriented_bar((0.0, 0.0), (px, py), 0.720, z_lo0, z_lo1)
+        lo_body = lo_body + _oriented_bar((0.0, 0.0), (px, py), 0.408, z_lo0, z_lo1)
 
     # Jewel bosses & connecting arms for O_escape and O_pallet
     esc_boss = Cylinder(radius=0.580, height=z_lo1 - z_lo0).move(Location((xe, ye, z_lo_mid)))
@@ -346,8 +309,8 @@ def build_balance_wheel_parts() -> Dict[str, Solid]:
     """Build coaxial Balance Wheel, variable-inertia weights, double rollers & ruby impulse pin."""
     z_b0, z_b1 = AXIAL.balance_wheel
     z_b_mid = 0.5 * (z_b0 + z_b1)
-    r_out = BALANCE.outer_radius_mm      # 4.600 mm
-    r_in = BALANCE.inner_radius_mm       # 4.020 mm
+    r_out = BALANCE.outer_radius_mm      # 3.920 mm
+    r_in = BALANCE.inner_radius_mm       # 3.635 mm
 
     # Outer rim + 3 slender tapered spokes + central hub
     rim = Cylinder(radius=r_out, height=z_b1 - z_b0).move(Location((0, 0, z_b_mid)))
@@ -365,14 +328,13 @@ def build_balance_wheel_parts() -> Dict[str, Solid]:
             z_b1 - 0.05,
         )
 
-    # 4 recessed variable-inertia cylindrical gold timing weights tucked inside R_out = 4.600 mm
-    for k in range(BALANCE.inertia_weights_count):
-        a = math.radians(k * 90.0 + 45.0)
-        wx, wy = (r_in + 0.06) * math.cos(a), (r_in + 0.06) * math.sin(a)
-        wt = Cylinder(radius=BALANCE.inertia_weight_radius_mm, height=(z_b1 - z_b0) - 0.08).move(
-            Location((wx, wy, z_b_mid))
-        )
-        bw_rim = bw_rim + wt
+    # Twelve short turned timing screws project from the side of the fine rim.
+    # Their angular spacing keeps the mass symmetric about the balance staff.
+    screw = _slotted_screw(0,0,r_out+0.085,r_out+0.268,2*BALANCE.inertia_weight_radius_mm,38.0)
+    screw += Cylinder(0.095,0.14).move(Location((0,0,r_out+0.032)))
+    screw = screw.rotate(Axis.Y,90).move(Location((0,0,z_b_mid)))
+    n = BALANCE.inertia_weights_count
+    bw_rim = bw_rim.fuse(*(screw.rotate(Axis.Z,15+360*i/n) for i in range(n)))
 
     # Clear staff bore in rim hub so rim and steel staff don't overlap
     bw_rim = bw_rim - Cylinder(radius=0.135, height=(z_b1 - z_b0) + 0.2).move(Location((0, 0, z_b_mid)))
@@ -505,9 +467,9 @@ def build_upper_bridge_parts() -> Dict[str, Solid]:
     h = z1 - z0                      # 0.500 mm
     z_mid = 0.5 * (z0 + z1)
 
-    foot_x = 5.750                   # span = 13.260 mm across Ø12.00 aperture
-    r_foot = 0.880                   # petite sleek rounded mounting feet
-    r_boss = 1.240                   # sculpted central shock-setting boss
+    foot_x = 6.320                   # span = 13.956 mm across dial opening
+    r_foot = CAGE.upper_bridge_foot_diameter_mm / 2
+    r_boss = CAGE.upper_bridge_center_boss_diameter_mm / 2
 
     # Loft on the local YZ plane. The elliptical sections stay strictly inside
     # the axial envelope without a tangent clipping boolean at the feet.
@@ -515,8 +477,8 @@ def build_upper_bridge_parts() -> Dict[str, Solid]:
         plane = Plane(origin=(x, 0, z_mid), x_dir=(0, 1, 0), z_dir=(1, 0, 0))
         return Wire.make_ellipse(ry, rz, plane=plane)
 
-    right = Solid.make_loft([section(0.90, 0.435, 0.238),
-                             section(5.38, 0.245, 0.158)], ruled=True)
+    right = Solid.make_loft([section(0.90, 0.486, 0.238),
+                             section(6.18, 0.295, 0.167)], ruled=True)
     left = right.mirror(Plane.YZ)
 
     # Sculpted chamfered central boss (stepped upper bevel catching studio light!)
@@ -555,7 +517,9 @@ def build_upper_bridge_parts() -> Dict[str, Solid]:
     chaton = _ruby_ring_jewel(0.0, 0.0, 4.380, 4.550, r_outer=0.730, r_inner=0.560)
 
     # Synthetic Ruby Cap & Ring Jewel (Z=4.340..4.580 mm, clears balance upper pivot r=0.075 at Z<=4.19!)
-    ruby_cap = Cylinder(radius=0.550, height=0.240).move(Location((0, 0, 4.340 + 0.120)))
+    ruby_cap = Cylinder(radius=0.55,height=0.229).move(Location((0,0,4.4545)))
+    ruby_cap = chamfer(ruby_cap.faces().sort_by(Axis.Z)[-1].edges(),length=0.082)
+    ruby_cap -= Cone(0.085,0.225,0.10).move(Location((0,0,4.535)))
 
     # 2 petite mirror-polished slotted steel mounting micro-screws matching 02_6000t_tourbillon_macro.png
     sc_l = _slotted_screw(-foot_x, 0.0, 4.415, 4.510, head_diameter_mm=0.700, slot_angle_deg=25.0)

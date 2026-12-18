@@ -2,7 +2,7 @@
 
 Global Datum (`1.0 unit = 1.0 mm`, `+Y = 12 o'clock`, `+X = 3 o'clock`, `+Z = dial`):
 - Dial plate: Ø35.200 mm, Z = +4.720 .. +5.120 mm (clears upper tourbillon bridge Z_max = +4.580 by 0.140 mm)
-- Tourbillon aperture: centered at (0.000, -7.800), Ø12.000 mm clear opening framed by rose-gold bezel ring
+- Tourbillon aperture: centered at (0.000, -8.380), Ø12.940 mm clear opening framed by rhodium seconds track
 - Applied 18K 5N pink gold faceted baton indices (11 positions, double at 12, omitted at 6) + applied Maltese Cross at (0, +10.20)
 - Diamond-faceted 18K 5N pink gold Dauphine hour & minute hands, each built in its own (0, 0) local pivot frame
   pointing toward 12 o'clock (+Y) at angle = 0 deg so Three.js rotates around +Z with zero wobble.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from typing import Dict, List, Sequence, Tuple
+from cad.params_full import ENVELOPE
 
 from build123d import (
     Axis,
@@ -37,8 +38,8 @@ DIAL_Z_MIN_MM: float = 4.720
 DIAL_Z_MAX_MM: float = 5.120
 DIAL_CENTER_BORE_DIAMETER_MM: float = 2.000          # Ø2.000 mm center hands bore
 
-TOURBILLON_CENTER_XY: Tuple[float, float] = (0.000, -7.800)
-TOURBILLON_APERTURE_RADIUS_MM: float = 6.000         # Ø12.000 mm exact clear opening
+TOURBILLON_CENTER_XY: Tuple[float, float] = ENVELOPE.tourbillon_center_xy
+TOURBILLON_APERTURE_RADIUS_MM: float = 6.470         # measured against dial diameter
 
 # Hands bores clear Ø1.30 mm hour pipe & Ø0.80 mm cannon pinion with zero overlap
 HOUR_HAND_BORE_DIAMETER_MM: float = 1.320
@@ -265,10 +266,10 @@ def build_dial_parts() -> Dict[str, Solid]:
     Returns:
         Dict[str, Solid]:
             - "dial_plate": Ø35.200 mm opaline dial (Z = +4.720 .. +5.120 mm) with Ø2.00 mm
-              center hands bore, Ø12.000 mm tourbillon aperture at (0, -7.800), and machined
+              center hands bore, Ø12.940 mm tourbillon aperture at (0, -8.380), and machined
               upper rabbet seat for the rose-gold tourbillon ring.
-            - "dial_tourbillon_ring": chamfered 18K 5N pink gold bezel ring framing the
-              Ø12.000 mm tourbillon aperture (Z = +5.080 .. +5.220 mm, 0.005 mm clearance).
+            - "dial_tourbillon_ring": rhodium seconds track framing the
+              Ø12.940 mm tourbillon aperture (Z = +5.080 .. +5.160 mm, 0.005 mm clearance).
             - "dial_indices": 11 faceted 18K 5N pink gold baton hour indices (double baton at
               12 o'clock, omitted at 6 o'clock) + applied 18K 5N pink gold Maltese Cross
               emblem at 12 o'clock (Y = +10.20 mm, Z = +5.125 .. +5.460 mm).
@@ -286,27 +287,27 @@ def build_dial_parts() -> Dict[str, Solid]:
         Location((0.0, 0.0, z_mid))
     )
 
-    # Ø12.000 mm tourbillon aperture at (0.000, -7.800) with crisp chamfered lower lip
-    # plus upper rabbet seat (Z = +5.075 .. +5.120 mm, R = 6.525 mm) so dial_tourbillon_ring
+    # Ø12.940 mm tourbillon aperture at (0.000, -8.380) with crisp chamfered lower lip
+    # plus upper rabbet seat (Z = +5.075 .. +5.120 mm, R = 6.945 mm) so dial_tourbillon_ring
     # sits flush with exact 0.005 mm axial & radial clearance (0.000 mm^3 overlap!)
     ap_thru = Cylinder(radius=TOURBILLON_APERTURE_RADIUS_MM, height=h + 0.40).move(
         Location((tx, ty, z_mid))
     )
     rabbet_z0 = 5.075
     rabbet_h = (z1 + 0.10) - rabbet_z0
-    ap_rabbet = Cylinder(radius=6.525, height=rabbet_h).move(
+    ap_rabbet = Cylinder(radius=6.945, height=rabbet_h).move(
         Location((tx, ty, rabbet_z0 + 0.5 * rabbet_h))
     )
     dial_plate = dial_disk - center_bore - ap_thru - ap_rabbet
 
-    # 2. Chamfered 18K 5N Pink Gold Tourbillon Aperture Bezel Ring (Z = +5.080 .. +5.220 mm)
+    # 2. Chamfered rhodium tourbillon seconds track (Z = +5.080 .. +5.160 mm)
     ring_prof = [
-        Vector(6.000, 0.0, 5.080),
-        Vector(6.520, 0.0, 5.080),
-        Vector(6.520, 0.0, 5.130),
-        Vector(6.410, 0.0, 5.220),
-        Vector(6.140, 0.0, 5.220),
-        Vector(6.000, 0.0, 5.110),
+        Vector(6.470, 0.0, 5.080),
+        Vector(6.940, 0.0, 5.080),
+        Vector(6.940, 0.0, 5.130),
+        Vector(6.885, 0.0, 5.160),
+        Vector(6.535, 0.0, 5.160),
+        Vector(6.470, 0.0, 5.110),
     ]
     ring_edges = [Edge.make_line(ring_prof[i], ring_prof[(i + 1) % len(ring_prof)]) for i in range(len(ring_prof))]
     tourbillon_ring = revolve(Face(Wire(ring_edges)), axis=Axis.Z, revolution_arc=360.0).move(
@@ -327,8 +328,8 @@ def build_dial_parts() -> Dict[str, Solid]:
         z_min=idx_z0,
         z_max=5.460,
     )
-    index_solids.append(twin_proto.moved(Location((-0.580, 0.0, 0.0))))
-    index_solids.append(twin_proto.moved(Location((+0.580, 0.0, 0.0))))
+    index_solids.append(twin_proto.moved(Location((-0.350, 0.0, 0.0))))
+    index_solids.append(twin_proto.moved(Location((+0.350, 0.0, 0.0))))
 
     # Hours 1..5 and 7..11 (6 o'clock omitted for the tourbillon aperture)
     cardinal_proto = _build_faceted_baton(
@@ -359,7 +360,7 @@ def build_dial_parts() -> Dict[str, Solid]:
         cy=10.200,
         z_min=idx_z0,
         z_max=5.440,
-        scale_radius=1.180,
+        scale_radius=0.98,
     )
     index_solids.append(maltese_emblem)
 

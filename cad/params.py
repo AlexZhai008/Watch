@@ -193,16 +193,16 @@ class EscapementSpec:
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class BalanceSpec:
-    outer_diameter_mm: float = 9.200               # R = 4.600 mm
-    rim_width_mm: float = 0.580                    # R_in = 4.020 mm
+    outer_diameter_mm: float = 7.840               # balance diameter estimated from dial view
+    rim_width_mm: float = 0.285                    # thin balance rim
     spokes: int = 3
-    spoke_width_mm: float = 0.340
+    spoke_width_mm: float = 0.210
     hub_diameter_mm: float = 1.100
     staff_diameter_mm: float = 0.280
 
-    # Inertia weights / timing poising screws (recessed within Ø9.20 envelope)
-    inertia_weights_count: int = 4
-    inertia_weight_radius_mm: float = 0.220
+    # Radial timing screws, spaced evenly on the balance rim.
+    inertia_weights_count: int = 12
+    inertia_weight_radius_mm: float = 0.157
 
     # Double roller
     impulse_roller_radius_mm: float = 0.600
@@ -216,11 +216,11 @@ class BalanceSpec:
 
     @property
     def outer_radius_mm(self) -> float:
-        return 0.5 * self.outer_diameter_mm        # 4.600 mm
+        return 0.5 * self.outer_diameter_mm        # 3.920 mm
 
     @property
     def inner_radius_mm(self) -> float:
-        return self.outer_radius_mm - self.rim_width_mm  # 4.020 mm
+        return self.outer_radius_mm - self.rim_width_mm  # 3.635 mm
 
 
 @dataclass(frozen=True)
@@ -265,17 +265,17 @@ class CageSpec:
     maltese_arms: int = 4
     maltese_center_bore_diameter_mm: float = 1.400 # generous clearance around balance staff
     blued_screw_arm_angle_deg: float = 90.0        # 12 o'clock at t=0 -> small-seconds pointer
-    blued_screw_orbit_radius_mm: float = 4.950
-    blued_screw_head_diameter_mm: float = 0.680
+    blued_screw_orbit_radius_mm: float = 5.080
+    blued_screw_head_diameter_mm: float = 0.810
 
     # Escapement sub-bridge (part of cage, supports upper pivots of escape & pallet below balance wheel)
     sub_bridge_central_bore_diameter_mm: float = 2.200  # clears balance rollers (R=0.60) with large margin
 
     # Static Upper Bar Bridge (hand-rounded, black-polished Cal. 2160 signature bar)
-    upper_bridge_span_length_mm: float = 13.600    # spans Ø12.00 mm aperture onto mainplate feet
+    upper_bridge_span_length_mm: float = 13.956    # spans Ø12.00 mm aperture onto mainplate feet
     upper_bridge_bar_width_mm: float = 1.350
-    upper_bridge_center_boss_diameter_mm: float = 2.600
-    upper_bridge_foot_diameter_mm: float = 2.100
+    upper_bridge_center_boss_diameter_mm: float = 2.250
+    upper_bridge_foot_diameter_mm: float = 1.316
     upper_bridge_cap_jewel_diameter_mm: float = 1.100
     upper_bridge_angle_deg: float = 0.0            # horizontal 9-to-3 o'clock traditional orientation
 

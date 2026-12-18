@@ -1,12 +1,12 @@
 """Calibre 2160 Perlage Mainplate & Broad Organically Curved Côtes de Genève Bridges (Phase 3).
 
-Faithfully matches the official Vacheron Constantin Ref. 6000T / Calibre 2160 caseback
+Approximate reconstruction from the Vacheron Constantin Ref. 6000T / Calibre 2160 caseback
 (`docs/reference_photos/03_2160_caseback.png`):
 - Perlage mainplate (Ø31.00 mm, Z=+2.55..+3.45 mm) with Ø12.00 mm 6 o'clock aperture +
   integral recessed outer-shelf brackets housing all 3 peripheral rotor guide rollers
   cleanly (eliminating any floating pins!).
-- 3 broad, sweeping, organically curved caseback Côtes de Genève bridges (Z=-1.05..-0.52 mm,
-  R <= 13.45 mm) with:
+- 4 separately machined caseback Côtes de Genève bridges (Z=-1.05..-0.52 mm,
+  R < 13.80 mm) with:
   * Authentic chamfered/stepped `anglage` bevels along caseback edges
   * Conical 45-degree countersunk jewel sinks framing every crimson synthetic ruby bearing
   * Mirror-polished countersunk steel slotted bridge screws (`bridge_steel_screws`)
@@ -18,7 +18,9 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Tuple
 
-from build123d import Axis, chamfer, Cone, Cylinder, Edge, Face, Location, Solid, Vector, Wire, extrude
+from build123d.topology.shape_core import SkipClean
+from build123d import Axis, Box, chamfer, Cone, Cylinder, Edge, Face, Location, Plane, Solid, Text, Vector, Wire, extrude
+from cad.exterior.engraving import rear_inscription
 
 
 from cad.params_full import (
@@ -47,12 +49,6 @@ def _spline_blank(ctrl_pts, z0, z1):
     return extrude(Face(Wire([edge])), dir=(0, 0, 1), amount=z1-z0)
 
 
-def _anglage_bridge(ctrl_pts, z0, z1):
-    """Cut a 45-degree bevel into the visible (-Z) bridge perimeter."""
-    body = _spline_blank(ctrl_pts, z0, z1)
-    return chamfer(body.faces().sort_by(Axis.Z)[0].edges(), length=0.115)
-
-
 def _conical_jewel_sink(cx: float, cy: float, z_face: float, r_bore: float, sink_depth: float = 0.22) -> Solid:
     """Create a 45-degree conical countersink cutter on the -Z caseback face of a bridge."""
     r_top = r_bore + sink_depth + 0.04
@@ -74,7 +70,7 @@ def build_mainplate_parts() -> Dict[str, Solid]:
     # Base Ø31.000 mm mainplate disk
     plate = Cylinder(radius=ENVELOPE.radius_mm, height=h).move(Location((0, 0, z_mid)))
 
-    # Cut crisp Ø12.000 mm full-through tourbillon aperture at (0, -7.800)
+    # Cut crisp Ø12.000 mm full-through tourbillon aperture at the cage axis
     plate = plate - Cylinder(radius=0.5 * ENVELOPE.tourbillon_aperture_diameter_mm, height=h + 0.4).move(
         Location((ot[0], ot[1], z_mid))
     )
@@ -92,8 +88,8 @@ def build_mainplate_parts() -> Dict[str, Solid]:
     ):
         plate = plate - Cylinder(radius=br, height=h + 0.4).move(Location((jx, jy, z_mid)))
 
-    # Two stepped mounting pads at (±5.75, -7.80, Z=+3.45..+4.046 mm) supporting Upper Tourbillon Bar Bridge
-    for sx in (-5.750, 5.750):
+    # Two stepped mounting pads at (±6.32, -8.38, Z=+3.45..+4.046 mm) supporting Upper Tourbillon Bar Bridge
+    for sx in (-6.32, 6.32):
         plate = plate + Cylinder(radius=0.920, height=0.596).move(Location((sx, ot[1], z1 + 0.298)))
     plate = plate - Cylinder(radius=6.000, height=2.0).move(Location((ot[0], ot[1], z1 + 0.5)))
 
@@ -149,110 +145,93 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
 
     ob = TRAIN.o_barrel_xy
     oc = TRAIN.o_center_xy
-    o3 = TRAIN.o_third_xy
-    o4 = TRAIN.o_fourth_xy
-    o5 = TRAIN.o_fifth_xy
+    # Trace the bridges in rear-view coordinates, then convert the complete
+    # set (including all bores, jewels and screw slots) to dial coordinates.
+    def rear(point):
+        return (-point[0], point[1])
+    o3 = rear(TRAIN.o_third_xy)
+    o4 = rear(TRAIN.o_fourth_xy)
+    o5 = rear(TRAIN.o_fifth_xy)
     ot = ENVELOPE.tourbillon_center_xy
-    ok = KEYLESS.o_crown_wheel_xy
-    p_ur, p_ul, p_ll, p_lr = BRIDGE_POSTS_XY
+    ok = rear(KEYLESS.o_crown_wheel_xy)
 
-    clip_cyl = Cylinder(radius=13.420, height=h + 0.6).move(Location((0, 0, z_mid)))
+    ow = rear(TRAIN.o_winding_xy)
+    def disk(x,y,r,lo=z0,hi=z1):
+        return Cylinder(r,hi-lo).move(Location((x,y,(hi+lo)/2)))
 
-    # ------------------------------------------------------------------
-    # 1. Broad Sweeping Cal. 2160 Barrel Bridge (12 o'clock / upper-left)
-    #    Matches 03_2160_caseback.png: broad organic plate with graceful S-edge
-    #    framing the going train and open crescent edge beside the 22K rotor!
-    # ------------------------------------------------------------------
-    # Reconstructed outer sweep. The return wraps around the centre wheel
-    # and follows the lower bridge without changing any bearing coordinates.
-    barrel_ctrl = [
-        (-13.18, 0.35), (-12.38, 4.75), (-10.15, 8.53),
-        (-7.00, 11.24), (-2.40, 13.03), (3.20, 12.85),
-        (8.15, 10.46), (10.86, 7.32), (11.80, 4.85),
-        (10.20, 3.22), (6.70, 3.46), (3.35, 3.18),
-        (0.30, 2.56), (-2.80, 1.35), (-4.00, 0.15),
-        (-4.68, -1.86), (-6.10, -4.48), (-8.48, -5.80),
-        (-11.32, -6.70), (-12.62, -3.92),
-    ]
-    b_barrel = _anglage_bridge(barrel_ctrl, z0, z1) & clip_cyl
-    # Stepped recess in the outside wing and a reveal over the ratchet.
-    # Leave at least 0.39 mm of metal under the decorative relief.
-    relief = [(-12.4, 0.4), (-11.6, 3.6), (-9.2, 5.8), (-7.35, 4.05),
-              (-6.0, 1.55), (-6.1, -1.55), (-8.5, -4.7), (-10.9, -4.85)]
-    recess = _spline_blank(relief, z0 - 0.04, z0 + 0.14)
-    b_barrel = b_barrel - recess
-    reveal = [(-5.18, 2.18), (-4.05, 3.72), (-3.30, 5.85),
-              (-2.46, 6.24), (-1.57, 4.52), (-2.08, 2.96), (-3.92, 1.98)]
-    b_barrel = b_barrel - _spline_blank(reveal, z0 - 0.01, z1 + 0.1)
-    # Scenic circular showcase reveal around barrel ratchet center + conical jewel sink at O_barrel & O_crown
-    b_barrel = (
-        b_barrel
-        - Cylinder(radius=0.580, height=h + 0.4).move(Location((ob[0], ob[1], z_mid)))
-        - _conical_jewel_sink(ob[0], ob[1], z0, r_bore=0.580, sink_depth=0.22)
-        - Cylinder(radius=0.380, height=h + 0.4).move(Location((ok[0], ok[1], z_mid)))
-        - _conical_jewel_sink(ok[0], ok[1], z0, r_bore=0.380, sink_depth=0.18)
-    )
+    def rim_plate(a,b,pts):
+        # Keep the true circular perimeter. The return is a single continuous
+        # interpolating curve through landmarks in the rectified rear photo.
+        def polar(deg):
+            ang = math.radians(deg)
+            return Vector(13.55*math.cos(ang),13.55*math.sin(ang),z0)
+        arc = Edge.make_three_point_arc(polar(a),polar((a+b)/2),polar(b))
+        path = Edge.make_spline([polar(b),*[Vector(x,y,z0) for x,y in pts],polar(a)])
+        blank = extrude(Face(Wire([arc,path])),dir=(0,0,1),amount=h)
+        return chamfer(blank.faces().sort_by(Axis.Z)[0].edges(),length=0.102)
 
-    # ------------------------------------------------------------------
-    # 2. Broad Organically Curved Going-Train Bridge (center + right arc)
-    #    Matches 03_2160_caseback.png: sweeping organic bridge with scenic curved
-    #    wheel cutouts exposing the golden 5-spoke 3rd/4th/5th wheels cleanly!
-    # ------------------------------------------------------------------
-    train_ctrl = [
-        ( -2.20,  0.90),
-        (  1.80,  2.10),
-        (  5.60,  2.80),
-        (  9.40,  2.20),
-        ( 12.20, -0.40),
-        ( 12.20, -4.60),
-        ( 10.20, -8.80),
-        (  7.60, -9.80),
-        (  5.75, -6.50),
-        (  4.22, -3.90),
-        (  1.40, -1.80),
-        ( -2.20, -1.20),
-    ]
-    b_train = _anglage_bridge(train_ctrl, z0, z1) & clip_cyl
+    # The seam runs from twelve o'clock towards the top of the carriage arch.
+    # The two upper pieces end in opposed concave arcs over the winding train.
+    b_barrel = rim_plate(82,203,[
+        (-11.7,-5.03),(-10.1,-3.89),(-8.6,-2.25),(-6.40,-0.14),
+        (-4.43,1.29),(-2.04,2.26),(0.26,2.70),(0.83,3.42),
+        (0.92,5.21),(1.15,7.35),(1.02,9.20),(1.32,11.68)])
+    b_wind = rim_plate(35,81,[
+        (1.58,11.70),(1.28,9.28),(1.39,7.3),(1.46,5.49),(1.40,3.39),
+        (1.87,2.79),(2.64,3.21),(2.82,4.85),(3.54,6.69),
+        (5.51,7.81),(7.68,7.37),(8.74,6.59),(9.87,6.94)])
+    # Separate fork on the right carries the bearing of the exposed gold
+    # winding gear. The cut below its free end shows the smaller train.
+    b_train = rim_plate(-35.0,33.6,[
+        (10.51,6.79),(9.51,6.02),(8.41,5.09),(7.12,4.96),
+        (5.84,5.48),(4.98,4.89),(5.26,3.69),(6.92,3.29),
+        (8.63,2.26),(9.06,0.41),(8.87,-1.56),(9.61,-4.20),(10.38,-6.56)])
+    # The third and fourth wheel bearings are carried by the crescent itself.
+    # Its inner edge is concentric with the cage, with an open sector at six.
+    b_tourb = rim_plate(204.5,225.0,[
+        (-8.31,-10.29),(-6.52,-10.81),(-6.14,-9.28),(-6.09,-7.01),
+        (-5.22,-4.95),(-3.36,-3.12),(-1.18,-2.24),(1.18,-2.24),
+        (3.36,-3.12),(5.22,-4.95),(6.09,-7.01),(6.14,-9.28),
+        (6.59,-11.15),(8.22,-10.52),(9.63,-9.20),(10.27,-8.23),
+        (9.63,-6.13),(8.64,-3.36),(7.74,-1.09),(6.33,0.94),
+        (4.88,2.02),(3.04,2.44),(0.43,2.46),(-2.06,2.01),
+        (-4.55,0.92),(-6.51,-0.48),(-8.75,-2.47),(-10.35,-4.34),(-11.73,-5.37)])
+    # Three narrow webs instead of the former solid horizontal bar.
+    hub = disk(*ot,1.32)
+    hub = chamfer(hub.faces().sort_by(Axis.Z)[0].edges(),length=0.112)
+    for side in (-1,1):
+        pts = [(0.82,-8.07),(2.55,-8.52),(4.28,-9.21),(5.67,-9.62),
+               (6.55,-9.31),(6.80,-10.24),(5.81,-10.07),(4.2,-9.64),
+               (2.44,-8.99),(0.84,-8.76)]
+        web = _spline_blank([(side*x,y) for x,y in pts],z0+0.012,z1)
+        hub += chamfer(web.faces().sort_by(Axis.Z)[0].edges(),length=0.048)
+    upright_wire = Wire.make_polygon([(x,y,z0+0.012) for x,y in (
+        (-0.48,-7.66),(-0.22,-6.24),(-0.22,-3.31),(-0.41,-1.72),
+        (0.41,-1.72),(0.22,-3.31),(0.22,-6.24),(0.48,-7.66))])
+    upright = extrude(Face(upright_wire),dir=(0,0,1),amount=h-0.012)
+    b_tourb = b_tourb.fuse(hub,chamfer(upright.faces().sort_by(Axis.Z)[0].edges(),length=0.045))
+    # Small exposed crescent of the ratchet at the rim, and the release lever recess.
+    b_barrel -= _spline_blank([(-3.52,9.88),(-2.56,10.84),(-1.38,11.18),
+                               (-1.08,10.48),(-2.19,10.00),(-3.06,9.38)],z0-0.06,z1+0.1)
+    b_wind -= _spline_blank([(3.34,10.58),(3.01,9.58),(3.85,8.47),
+                             (4.52,9.15),(4.21,10.44)],z0-0.06,z1+0.1)
+    # Jewel wells use the same solve as the train. No decorative bearings
+    # displace a working pivot.
+    def well(plate,xy,r):
+        return plate - disk(*xy,r,z0-0.08,z1+0.08) - _conical_jewel_sink(*xy,z0,r,0.218)
+    b_barrel = well(well(b_barrel,ob,0.58),ok,0.38)
+    b_train = well(b_train,ow,0.46)
+    for xy,r in [(oc,0.56),(o3,0.44),(o4,0.44),(o5,0.44)]:
+        b_tourb = well(b_tourb,xy,r)
 
-    # Scenic curved showcase cutouts revealing the spoked golden 3rd & 4th wheels (matching 03_2160_caseback.png!)
-    # Placed strictly between the jewel hubs so all 4 jewel bosses remain broad and sturdy!
-    win_1 = Cylinder(radius=1.57, height=h + 0.4).move(Location((6.82, 1.52, z_mid)))
-    win_2 = _spline_blank([(6.55,-2.22), (7.86,-2.14), (9.00,-2.62),
-                             (9.58,-4.05), (8.30,-5.03), (7.15,-4.55)],
-                            z0 - 0.01, z1 + 0.1)
-    b_train = b_train - win_1 - win_2
-
-    # Ensure generous rounded jewel bosses + crisp 45-deg conical jewel sinks at O_center, O_third, O_fourth, O_fifth
-    for jx, jy, r_bore in (
-        (*oc, 0.560),
-        (*o3, 0.440),
-        (*o4, 0.440),
-        (*o5, 0.440),
-    ):
-        b_train = (
-            b_train
-            - Cylinder(radius=r_bore, height=h + 0.4).move(Location((jx, jy, z_mid)))
-            - _conical_jewel_sink(jx, jy, z0, r_bore=r_bore, sink_depth=0.20)
-        )
-
-    # ------------------------------------------------------------------
-    # 3. Graceful Sweeping Curved 6 o'clock Rear Tourbillon Bridge
-    #    Matches 03_2160_caseback.png: elegant organic curved bridge cradling the
-    #    lower tourbillon ruby & framing the open golden balance wheel rim!
-    # ------------------------------------------------------------------
-    tourb_ctrl = [
-        (-10.02, -8.40),
-        ( -8.80, -6.92),
-        ( -4.20, -6.87),
-        (  0.00, -6.18),
-        (  3.65, -7.20),
-        (  6.00, -9.80),
-        (  4.80, -11.40),
-        (  0.00, -9.38),
-        ( -4.40, -8.82),
-        ( -8.80, -10.40),
-    ]
-    b_tourb = _anglage_bridge(tourb_ctrl, z0, z1) & clip_cyl
+    lettering = rear_inscription("VACHERON  CONSTANTIN",7.15,83,z0,0.855,depth=0.033)
+    b_tourb -= lettering.mirror(Plane.YZ).move(Location((*ot,0)))
+    for label,x,y,size in [("THIRTY",-2.65,8.83,0.59),("30 JEWELS",-2.65,8.04,0.57),
+                           ("ADJUSTED",-8.00,5.13,0.62),("FIVE POSITIONS",-8.00,4.28,0.54)]:
+        cut = extrude(Text(label,size,font="Arial"),amount=0.06)
+        b_barrel -= cut.move(Location((x,y,z0-0.02)))
+    stamp = extrude(Text("2160",0.62,font="Arial"),amount=0.06)
+    b_train -= stamp.rotate(Axis.Z,-78).move(Location((10.72,0.65,z0-0.02)))
 
     # Stepped Fixed 4th Wheel mounting collar rising from z1 (-0.52) to -0.002 mm (R=0.84..1.18 clears Ø1.10 cage hub!)
     collar_outer = Cylinder(radius=1.180, height=abs(z1) - 0.002).move(Location((ot[0], ot[1], 0.5 * (z1 - 0.002))))
@@ -269,31 +248,28 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     # 4. Countersunk Screw Pockets & Mirror-Polished Steel Bridge Screws
     #    (Authentic Cal. 2160 polished steel screws — NOT oversized blue circles!)
     # ------------------------------------------------------------------
-    # Seats inside the recessed wing start 0.14 mm below the main land.
     screw_specs = [
-        # (bridge_ref, x, y, slot_angle_deg, head_diam)
-        ("barrel", p_ul[0], p_ul[1], -28.0, 1.05),
-        ("barrel", p_ur[0], p_ur[1],  22.0, 1.05),
-        ("barrel", -6.20,   4.80,     40.0, 0.92),
-        ("barrel", -11.24,   5.25,    -24.0, 1.02),
-        ("barrel", -10.80,  -2.25,     38.0, 1.00),
-        ("barrel",  -7.44,   1.36,    -54.0, 0.94),
-        ("barrel",   3.10,  11.79,     30.0, 0.91),
-        ("train",   10.53,  -5.33,     48.0, 1.00),
-        ("train",  p_lr[0], p_lr[1], -32.0, 1.05),
-        ("train",   2.10,   1.05,     15.0, 0.88),
-        ("train",   9.60,  -0.85,    -18.0, 0.92),
-        ("tourb",  p_ll[0], p_ll[1],  36.0, 1.05),
-        ("tourb",   5.10,  -9.75,    -20.0, 0.92),
+        ("barrel", -8.91,8.91,-28,1.18), ("barrel",-11.89,-1.89,58,1.20),
+        ("barrel",-11.33,0.16,36,1.02), ("barrel",-3.92,11.87,-28,1.16),
+        ("barrel",-6.78,7.32,27,0.72), ("barrel",-8.46,2.05,-42,0.74),
+        ("barrel",-3.96,3.32,13,0.71), ("barrel",-1.79,3.80,-19,0.65),
+        ("wind",8.91,8.91,40,1.18), ("wind",2.54,11.94,-20,1.01),
+        ("wind",5.83,10.42,43,1.10), ("wind",2.03,4.49,24,0.91),
+        ("train",10.39,4.84,-19,1.24), ("train",12.07,-1.00,37,1.37),
+        ("tourb",-8.91,-8.91,58,1.19), ("tourb",8.91,-8.91,-32,1.13),
+        ("tourb",-10.38,-6.24,28,1.21), ("tourb",-4.67,-0.54,-18,1.43),
+        ("tourb",7.65,-6.35,-21,1.02),
     ]
     screws: List[Solid] = []
     for target_name, sx, sy, sang, sdia in screw_specs:
         # Cut neat countersunk pocket into target bridge so screw sits flush & authentic!
-        seat = z0 + (0.14 if sx in (-10.80, -7.44) else 0.0)
+        seat = z0
         pocket = Cylinder(radius=0.5 * sdia + 0.05, height=0.22).move(Location((sx, sy, seat + 0.08)))
         pocket += _conical_jewel_sink(sx, sy, seat, 0.5 * sdia + 0.05, 0.105)
         if target_name == "barrel":
             b_barrel = b_barrel - pocket
+        elif target_name == "wind":
+            b_wind -= pocket
         elif target_name == "train":
             b_train = b_train - pocket
         else:
@@ -313,6 +289,7 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     chatons: List[Solid] = []
 
     bridge_jewel_specs = [
+        (*ow, 0.44, 0.15),
         (*ob, 0.56, 0.33),     # barrel arbor (r_piv=0.30)
         (*oc, 0.54, 0.25),     # center arbor (r_piv=0.22)
         (*o3, 0.42, 0.14),     # 3rd arbor (r_piv=0.11)
@@ -342,7 +319,8 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
     for ch in chatons[1:]:
         chaton_all = chaton_all + ch
 
-    return {
+    parts = {
+        "bridge_winding": b_wind,
         "bridge_barrel": b_barrel,
         "bridge_train": b_train,
         "bridge_tourbillon_lower": b_tourb,
@@ -350,3 +328,21 @@ def build_bridges_and_jewels_parts() -> Dict[str, Solid]:
         "bridge_gold_chatons": chaton_all,
         "bridge_steel_screws": bridge_steel_screws,
     }
+    # Coplanar splits define the lands of the Geneva finish. Cutting tools
+    # terminate exactly at the rear plane, so there are no ribs or grooves.
+    bands = [Box(1.125,31,0.1).move(Location((i*2.25+0.23,0,z0-0.05)))
+             for i in range(-6,7)]
+    with SkipClean():
+        for name in ("bridge_barrel","bridge_winding","bridge_train","bridge_tourbillon_lower"):
+            blank = parts[name]
+            split = blank.cut(*bands)
+            assert split.is_valid and len(split.solids())==1, name
+            # Test the symmetric difference directly. Independent volume
+            # integrals on these split spline faces introduce numerical drift.
+            for delta in (blank.cut(split), split.cut(blank)):
+                assert not delta.solids(), name
+            extents = split.bounding_box()
+            assert abs(extents.min.Z - z0) < 1e-5, name
+            assert abs(extents.max.Z - blank.bounding_box().max.Z) < 1e-5, name
+            parts[name] = split
+    return {name: shape.mirror(Plane.YZ) for name, shape in parts.items()}
