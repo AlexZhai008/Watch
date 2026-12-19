@@ -413,6 +413,7 @@ function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
             }
             void main() {
               vec3 d = normalize(vec3(dir.x, -dir.z, dir.y));
+              float rear = smoothstep(.04, .62, -d.z);
               d.xz *= d.z < 0. ? -1. : 1.;
               vec3 light = vec3(.043,.039,.037) + vec3(.12,.115,.11) * smoothstep(.18,.98,d.z);
               light += vec3(3.9,3.7,3.5) * panel(d, vec3(-42,26,48), vec2(40,61), .22);
@@ -423,6 +424,10 @@ function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
               light += vec3(6.7) * panel(d, vec3(-30,-39,11), vec2(40,9), .15);
               light += vec3(4.,3.86,3.8) * panel(d, vec3(4,-38,59), vec2(44,22), .25);
               light += vec3(.76,.77,.80) * panel(d, vec3(-16,5,61), vec2(36,58), .42);
+              // A broad rear bounce fills the gaps between reflected softboxes.
+              // Feather it out where the gold and polished bevels are already lit.
+              float fill = 1. - smoothstep(.12, 1.85, dot(light, vec3(.213,.715,.072)));
+              light += rear * fill * vec3(.32,.33,.35);
               gl_FragColor=vec4(gain * light,1.);
             }`}
         />
