@@ -259,6 +259,7 @@ export function resolveLayerGroup(nodeId: string, rawLayer?: string): LayerGroup
   const l = (rawLayer ?? '').toLowerCase();
 
   if (
+    n === 'strap' ||
     n.startsWith('case_') ||
     n.startsWith('crystal_') ||
     n.includes('sapphire') ||
@@ -840,7 +841,7 @@ export async function loadWatchKinematicsConfig(): Promise<{
   loadedFromAsset: boolean;
   resolvedPhase: 'phase3' | 'phase2' | 'phase1';
 }> {
-  const phase3Json = await fetchJsonIfValid('./assets/phase3/kinematics.json');
+  const phase3Json = await fetchJsonIfValid('./assets/phase3/6000t-v3b.json');
   if (phase3Json) {
     return {
       config: normalizeKinematicsJson(phase3Json, 'phase3'),

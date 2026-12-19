@@ -17,6 +17,7 @@ export type HorologyMaterialKey =
   | 'perlage'
   | 'silver_opaline_dial'
   | 'sapphire_crystal'
+  | 'leather' | 'thread' | 'enamel' | 'ink' | 'letters' | 'inlay' | 'mass' | 'screw'
   | 'xray_metal'
   | 'xray_ruby';
 
@@ -157,7 +158,7 @@ function createCotesDeGeneveBridgeTextures(size = 1024): {
   if (bctx && cctx) {
     // The three bridges share one millimetre-aligned tool path. A light
     // circular brush pass ends at each overlap, without modelling corrugations.
-    const pitch = size * 2.36 / 31;
+    const pitch = size * 1.74 / 31;
     const bumpImg = bctx.createImageData(size, size);
     const colImg = cctx.createImageData(size, size);
     const bd = bumpImg.data;
@@ -165,15 +166,15 @@ function createCotesDeGeneveBridgeTextures(size = 1024): {
     let seed = 2160;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const u = (x * 0.985 - y * 0.174) / pitch;
-        const v = (y * 0.985 + x * 0.174) / pitch;
+        const u = x / pitch;
+        const v = y / pitch;
         const pass = u - Math.floor(u);
         const arc = v + Math.sqrt(1.22 - (pass - 0.5) ** 2);
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         const grain = Math.sin(arc * 146) * 0.55 + Math.sin(arc * 87) * 0.2 +
           (seed / 4294967296 - 0.5) * 0.5;
         const edge = Math.exp(-pass * 17);
-        const cVal = 214 + 5 * grain - 14 * edge + 11 * pass;
+        const cVal = 158 + 12 * grain - 11 * edge + 57 * pass;
         const idx = (y * size + x) * 4;
         // Three samples red for microscopic height, green for roughness.
         bd[idx] = 128 + 14 * grain;
@@ -748,7 +749,7 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 4. Satin Horological Brass — Going Train & Motion Works Wheels
   const satinBrass = new THREE.MeshPhysicalMaterial({
     name: 'satin_brass',
-    color: new THREE.Color('#dba455'),
+    color: new THREE.Color('#d2aa66'),
     metalness: 0.96,
     roughness: 0.23,
     roughnessMap: radialBrush,
@@ -762,12 +763,12 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 5. Synthetic Corundum Ruby — Pallet Stones, Cap Jewel, Impulse Pin, Bearing Jewels
   const syntheticRuby = new THREE.MeshPhysicalMaterial({
     name: 'synthetic_ruby',
-    color: new THREE.Color('#bf0f48'),
+    color: new THREE.Color('#811136'),
     emissive: new THREE.Color('#420413'),
-    emissiveIntensity: 0.72,
+    emissiveIntensity: 0.05,
     metalness: 0.0,
     roughness: 0.04,
-    transmission: 0.28,
+    transmission: 0.36,
     ior: 1.77,
     thickness: 0.65,
     attenuationColor: new THREE.Color('#8e0625'),
@@ -932,7 +933,30 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     opacity: 0.88,
   });
 
+  // The strap has sculpted scales. Keep the grain much finer than the seams.
+  const pores = new Uint8Array(256 * 256);
+  let seed = 6000;
+  for (let i = 0; i < pores.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pores[i] = seed >>> 24;
+  }
+  const grain = new THREE.DataTexture(pores, 256, 256, THREE.RedFormat);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.generateMipmaps = true;
+  grain.magFilter = THREE.LinearFilter;
+  grain.minFilter = THREE.LinearMipmapLinearFilter;
+  grain.needsUpdate = true;
   const materials: Record<HorologyMaterialKey, THREE.MeshPhysicalMaterial> = {
+    leather: new THREE.MeshPhysicalMaterial({ color: 0x381e17, roughness: .43,
+      clearcoat: .14, clearcoatRoughness: .35, bumpMap: grain, bumpScale: .009 }),
+    thread: new THREE.MeshPhysicalMaterial({ color: 0x542d21, roughness: .61 }),
+    enamel: new THREE.MeshPhysicalMaterial({ color: 0xf4ede5, metalness: .12, roughness: .53 }),
+    ink: new THREE.MeshPhysicalMaterial({ color: 0x151214, roughness: .6,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    inlay: new THREE.MeshPhysicalMaterial({ color: 0x613721, metalness: .54, roughness: .41 }),
+    letters: new THREE.MeshPhysicalMaterial({ color: 0x9d5b24, metalness: .38, roughness: .46 }),
+    mass: new THREE.MeshPhysicalMaterial({ color: 0xffcf87, metalness: .94, roughness: .25 }),
+    screw: new THREE.MeshPhysicalMaterial({ color: 0x403e43, metalness: .9, roughness: .16 }),
     black_polished_steel: blackPolishedSteel,
     brushed_rhodium: brushedRhodium,
     pink_gold_5n: pinkGold5N,
@@ -953,7 +977,40 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     xray_ruby: xrayRuby,
   };
 
+  // Evaluated from the original Blender surface nodes at actual millimetre
+  // scale. Surface PNGs carry microheight in red and roughness in green.
+  const baked: THREE.Texture[] = [];
+  const loadFinish = (file: string, color = false) => {
+    const map = new THREE.TextureLoader().load('./assets/phase3/original/' + file + '.png');
+    if (color) map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 4;
+    baked.push(map);
+    return map;
+  };
+  const applyFinish = (key: HorologyMaterialKey, finish: string, height: number) => {
+    const m = materials[key];
+    const packed = loadFinish(finish + '-surface');
+    if (finish !== 'steel') {
+      m.map = loadFinish(finish + '-color', true);
+      m.color.setRGB(1, 1, 1);
+    }
+    m.bumpMap = m.roughnessMap = packed;
+    m.roughness = 1;
+    m.bumpScale = height;
+  };
+  applyFinish('cotes_de_geneve', 'geneva', .004);
+  applyFinish('satin_brass', 'brass', .006);
+  applyFinish('leather', 'saddle', .018);
+  applyFinish('brushed_rhodium', 'steel', .005);
+  materials.leather.color.setRGB(1.4, 1.2, 1.1);
+  materials.satin_brass.metalness = .94;
+  materials.cotes_de_geneve.metalness = .9;
+  materials.cotes_de_geneve.envMapIntensity = .94;
+
   const textures = [
+    ...baked,
+    grain,
     linearBrush,
     radialBrush,
     cotesMaps.colorMap,
@@ -1198,6 +1255,7 @@ export function ensurePlanarHorologyUVs(
     matKey === 'gold_22k_rotor';
 
   const needsPatternUV =
+    matKey === 'leather' ||
     matKey === 'perlage' ||
     matKey === 'brushed_rhodium' ||
     matKey === 'satin_brass' ||

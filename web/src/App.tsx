@@ -51,6 +51,7 @@ export function App() {
   const [config, setConfig] = useState<KinematicsConfig>(DEFAULT_CALIBRE_2160_CONFIG);
   const [kinematicsLoaded, setKinematicsLoaded] = useState<boolean | null>(null);
 
+  const [strap, setStrap] = useState(true);
   const [theme, setTheme] = useState<StudioTheme>('dark');
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
@@ -155,6 +156,7 @@ export function App() {
     <main className={`studio-shell theme-${theme}`} data-theme={theme}>
       <div className="viewport-stage">
         {kinematicsLoaded !== null && <StudioScene
+          strap={strap}
           config={config}
           assetMode={assetStatus.mode}
           theme={theme}
@@ -174,6 +176,7 @@ export function App() {
         {assetStatus.mode === 'loading' && (
           <div className="watch-loading" role="status">
             <span aria-hidden="true">✠</span>正在载入完整腕表
+            <small>原精度模型 · 可先查看顶部「渲染图」</small>
           </div>
         )}
       </div>
@@ -186,6 +189,8 @@ export function App() {
       />
 
       <ControlDeck
+        strap={strap}
+        onStrap={setStrap}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         isPlaying={isPlaying}

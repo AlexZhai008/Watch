@@ -30,7 +30,7 @@ export function TelemetryHud({ config, telemetry, assetStatus, syncRealTime }: T
 
   const badgeText =
     assetStatus.mode === 'loading' ? 'Cal. 2160' : assetStatus.mode === 'phase3'
-      ? 'Ref. 6000T · Cycles AO'
+      ? 'Ref. 6000T · V3b'
       : assetStatus.mode === 'phase2'
         ? 'Ref. 6000T Full GLB'
         : assetStatus.mode === 'phase1'

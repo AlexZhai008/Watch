@@ -10,7 +10,7 @@ const dest = resolve('../out/phase3/screenshots');
 await mkdir(dest, { recursive: true });
 const dist = resolve('dist');
 const mime = {'.html':'text/html', '.css':'text/css', '.js':'text/javascript',
-              '.glb':'model/gltf-binary', '.json':'application/json'};
+              '.glb':'model/gltf-binary', '.json':'application/json', '.png':'image/png', '.gltf':'model/gltf+json', '.bin':'application/octet-stream'};
 let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
@@ -32,7 +32,7 @@ try {
     const url = new URL(route.request().url());
     if (url.hostname !== 'watch.test') return route.fulfill({status: 204});
     if (omit.some(prefix => url.pathname.includes(prefix))) return route.fulfill({status: 404});
-    if (url.pathname.endsWith('vc6000t_master.glb')) {
+    if (url.pathname.endsWith('6000t.gltf')) {
       glbRequests++;
       await glbGate;
     }
@@ -46,7 +46,7 @@ try {
   await page.waitForTimeout(700);
   await page.screenshot({path:resolve(dest, 'startup.png')});
   releaseGLB();
-  await page.locator('.is-cad').filter({ hasText: 'Cycles AO' }).waitFor();
+  await page.locator('.is-cad').filter({ hasText: 'V3b' }).waitFor();
   await page.locator('.watch-loading').waitFor({state:'detached'});
   assert.equal(glbRequests, 1, 'cold boot must fetch the master only once');
   const click = name => page.getByRole('button', { name, exact: true }).click();

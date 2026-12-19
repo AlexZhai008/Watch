@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Clock,
@@ -24,6 +24,8 @@ import type {
 } from '../types/horology';
 
 interface ControlDeckProps {
+  strap: boolean;
+  onStrap: (show: boolean) => void;
   theme: StudioTheme;
   onToggleTheme: () => void;
   isPlaying: boolean;
@@ -68,6 +70,8 @@ const LAYER_ITEMS: Array<{ key: LayerGroupKey; label: string; swatch: string }> 
 ];
 
 export function ControlDeck({
+  strap,
+  onStrap,
   theme,
   onToggleTheme,
   isPlaying,
@@ -87,6 +91,10 @@ export function ControlDeck({
   onToggleXray,
   onSelectCamera,
 }: ControlDeckProps) {
+  const gallery = useRef<HTMLDialogElement>(null);
+  const [shot, setShot] = useState(0);
+  const shots = [['front','正面'], ['back','背透'], ['detail','陀飞轮'], ['movement','机芯'], ['clasp','折叠扣']];
+  const imageUrl = './assets/atelier/V3b-' + shots[shot][0] + '.png';
   const [layersOpen, setLayersOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
@@ -115,8 +123,26 @@ export function ControlDeck({
           return <button type="button" key={id} className="quick-chip" aria-pressed={active && !xrayMode}
             onClick={() => applyPreset(id)}>{label}</button>;
         })}
+        <button type="button" className="quick-chip" aria-pressed={strap && layerVisibility.case_crystal && !transparentWatch}
+          onClick={() => {
+            if (!layerVisibility.case_crystal || transparentWatch) { applyPreset('full'); onStrap(true); }
+            else onStrap(!strap);
+          }}>表带</button>
+        <button type="button" className="quick-chip" onClick={() => {
+          onStrap(true); onApplyLayerPreset('full'); onSelectCamera('overall');
+        }}>全景</button>
+        <button type="button" className="quick-chip" onClick={() => gallery.current?.showModal()}>渲染图</button>
       </nav>
     )}
+    <dialog className="atelier" ref={gallery} aria-label="整表渲染图">
+      <header><span>6000T · CYCLES</span>
+        <a href={imageUrl} target="_blank" rel="noopener noreferrer">查看原图 ↗</a>
+        <button type="button" aria-label="关闭渲染图" onClick={() => gallery.current?.close()}><X size={20} /></button>
+      </header>
+      <img loading="lazy" src={imageUrl} alt={shots[shot][1] + '渲染图'} />
+      <nav>{shots.map(([,name],i) => <button key={name} type="button" aria-pressed={shot===i}
+        onClick={() => setShot(i)}>{name}</button>)}</nav>
+    </dialog>
     <div className="control-dock-wrapper">
       {/* Collapsible Layer Inspector Drawer */}
       {layersOpen && (
@@ -137,6 +163,9 @@ export function ControlDeck({
           </div>
 
           <div className="layer-quick-presets">
+            <button type="button" className="quick-chip" onClick={() => {
+              setLayersOpen(false); onStrap(true); onApplyLayerPreset('full'); onSelectCamera('clasp');
+            }}>查看表扣</button>
             <button type="button" className="quick-chip" onClick={() => applyPreset('full')}>
               完整腕表
             </button>

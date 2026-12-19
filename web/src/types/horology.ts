@@ -4,7 +4,7 @@ export type StudioTheme = 'dark' | 'light';
 
 export type PlaybackSpeed = 1 | 0.1 | 0.02;
 
-export type CameraPresetId = 'dial' | 'caseback' | 'profile' | 'movement' | 'macro' | 'escapement' | 'reset';
+export type CameraPresetId = 'overall' | 'clasp' | 'dial' | 'caseback' | 'profile' | 'movement' | 'macro' | 'escapement' | 'reset';
 
 export type WatchAssetMode = 'loading' | 'phase3' | 'phase2' | 'phase1' | 'procedural';
 

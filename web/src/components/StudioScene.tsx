@@ -31,6 +31,8 @@ function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<
 
   if (isFullWatchMode(mode)) {
     return {
+      overall: { position: [28, 650, 48], target: [0, -5, 7] },
+      clasp: { position: [14, 58, -88], target: [0, -11, -108] },
       dial: {
         position: [0, 118, 26],
         target: [0, 2, 3.1],
@@ -66,6 +68,8 @@ function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<
 
   // Phase 1 Core 5-Piece Tourbillon MVP framing
   return {
+    overall: { position: [10, 14, 13], target: [0, 2, 0] },
+    clasp: { position: [10, 14, 13], target: [0, 2, 0] },
     dial: {
       position: [10.5, 13.5, 12.8],
       target: [0, 2.0, 0],
@@ -100,6 +104,7 @@ interface StudioSceneProps {
   syncRealTime: boolean;
   rotorImpulseNonce: number;
   explodeAmount: number;
+  strap: boolean;
   layerVisibility: LayerVisibility;
   transparentWatch: boolean;
   xrayMode: boolean;
@@ -130,7 +135,7 @@ function KinematicsClockDriver({
 }) {
   const simTimeRef = useRef(DEFAULT_SHOWCASE_TIME_SEC);
   const wallElapsedRef = useRef(0);
-  const rotorAngleRef = useRef(Math.PI / 3);
+  const rotorAngleRef = useRef(0);
   const rotorVelRef = useRef(0);
   const lastImpulseRef = useRef(rotorImpulseNonce);
 
@@ -145,8 +150,8 @@ function KinematicsClockDriver({
     }
 
     // Damped heavy 22K gold peripheral oscillating weight dynamics (gentle wrist sway + inertia)
-    // Align the counterweight's CAD center (210°) with the lower arc (270°).
-    const wristSwayTarget = Math.PI / 3 + 0.22 * Math.sin(0.55 * wallElapsedRef.current);
+    // V3b already rests at six o’clock.
+    const wristSwayTarget = 0.22 * Math.sin(0.55 * wallElapsedRef.current);
     const gravityK = 3.6;
     const bearingDamping = 0.88;
     const angularAccel =
@@ -189,7 +194,7 @@ function CameraRig({
   assetMode: WatchAssetMode;
   tourbillonCadY: number;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
   const presets = useMemo(() => getCameraPresets(assetMode, tourbillonCadY), [assetMode, tourbillonCadY]);
   const center = useRef(new THREE.Vector3(...presets.dial.target));
   const goal = useRef({ center: new THREE.Vector3(), q: new THREE.Quaternion(), radius: 0 });
@@ -197,10 +202,21 @@ function CameraRig({
   const initialized = useRef(false);
 
   useLayoutEffect(() => {
-    const pose = presets[activePreset?.id ?? 'dial'];
+    const id = activePreset?.id ?? 'dial';
+    const pose = presets[id];
     const g = goal.current;
     g.center.set(...pose.target);
     const eye = new THREE.Vector3(...pose.position);
+    // Keep the crown in view on tall screens, with space for the lower HUD.
+    if (isFullWatchMode(assetMode) && size.width > 0 && size.height > 0) {
+      const aspect = size.width / size.height;
+      if (id === 'overall' && aspect < .8) {
+        eye.set(2, 940, 75);
+        g.center.z += 27;
+      } else if (['dial', 'reset', 'caseback', 'profile', 'clasp', 'movement'].includes(id)) {
+        eye.sub(g.center).multiplyScalar(Math.max(1, .80 / aspect)).add(g.center);
+      }
+    }
     g.radius = eye.distanceTo(g.center);
     g.q.setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, g.center, new THREE.Vector3(0,1,0)));
     if (pose.roll) g.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), pose.roll));
@@ -210,7 +226,7 @@ function CameraRig({
       camera.quaternion.copy(g.q);
       initialized.current = true;
     } else moving.current = true;
-  }, [camera, presets, activePreset]);
+  }, [camera, presets, activePreset, assetMode, size.width, size.height]);
 
   // Interpolate the orbit, not the chord through the middle of the movement.
   useFrame((_, delta) => {
@@ -233,7 +249,7 @@ function CameraRig({
     el.style.touchAction = 'none';
     const fingers = new Map<number, THREE.Vector2>();
     const axis = new THREE.Vector3(), turn = new THREE.Quaternion();
-    const max = isFullWatchMode(assetMode) ? 185 : 48;
+    const max = isFullWatchMode(assetMode) ? 1000 : 48;
     let mode = 'orbit';
     function apply(dx: number, dy: number, action: string, scale = 1) {
       moving.current = false;
@@ -416,6 +432,7 @@ export function StudioScene({
   syncRealTime,
   rotorImpulseNonce,
   explodeAmount,
+  strap,
   layerVisibility,
   transparentWatch,
   xrayMode,
@@ -439,8 +456,8 @@ export function StudioScene({
       dpr={isMobile ? [1, 1.25] : [1, 1.5]}
       camera={{
         fov: 32,
-        near: 0.1,
-        far: 600,
+        near: 1,
+        far: 1200,
         position: initialPresets.dial.position,
       }}
       gl={{
@@ -508,6 +525,7 @@ export function StudioScene({
         config={config}
         kinematicsRef={kinematicsRef}
         explodeAmount={explodeAmount}
+        strap={strap}
         layerVisibility={layerVisibility}
         transparentWatch={transparentWatch}
         xrayMode={xrayMode}

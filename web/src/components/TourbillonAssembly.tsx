@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type {
   AssetStatus,
   KinematicsConfig,
@@ -29,11 +28,22 @@ import {
   FallbackUpperBridge,
 } from './ProceduralFallbackParts';
 
+// Names describe individual surface finishes, including the recessed engraving floors.
+const cadFinish: Record<string, HorologyMaterialKey> = {
+  v3b_brass: 'satin_brass', v3b_champagne: 'satin_brass', v3b_gun: 'escapement_steel',
+  v3b_steel: 'black_polished_steel', v3b_screw: 'screw', v3b_slate: 'brushed_rhodium',
+  v3b_wine: 'synthetic_ruby', v3b_cap: 'cap_jewel', v3b_sapphire: 'sapphire_crystal',
+  v3b_rose: 'pink_gold_5n_polished', v3b_gold: 'mass', v3b_perlage: 'perlage',
+  v3b_geneva: 'cotes_de_geneve', v3b_letters: 'letters', v3b_inlay: 'inlay',
+  v3b_ink: 'ink', v3b_enamel: 'enamel', v3b_saddle: 'leather', v3b_wax: 'thread',
+};
+
 interface TourbillonAssemblyProps {
   proceduralFallback: boolean;
   config: KinematicsConfig;
   kinematicsRef: React.MutableRefObject<KinematicsState>;
   explodeAmount: number;
+  strap: boolean;
   layerVisibility: LayerVisibility;
   transparentWatch: boolean;
   xrayMode: boolean;
@@ -124,6 +134,7 @@ export function TourbillonAssembly({
   config,
   kinematicsRef,
   explodeAmount,
+  strap,
   layerVisibility,
   transparentWatch,
   xrayMode,
@@ -165,16 +176,16 @@ export function TourbillonAssembly({
     };
   }, [loadedScene]);
 
-  // Load Phase 3 Cycles-baked master GLB first, falling back to Phase 2 -> Phase 1 -> procedural
+  // Load the complete V3b assembly first, falling back to Phase 2 -> Phase 1 -> procedural
   useEffect(() => {
     let cancelled = false;
 
     async function loadWatchGlb() {
       const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
         {
-          url: './assets/phase3/vc6000t_master.glb?rev=rear-2',
+          url: './assets/phase3/original/6000t.gltf',
           mode: 'phase3',
-          label: 'Ref. 6000T · Cycles AO',
+          label: 'Ref. 6000T · V3b',
         },
         {
           url: './assets/phase2/vc6000t_full.glb?rev=rear-2',
@@ -189,7 +200,6 @@ export function TourbillonAssembly({
       ];
 
       const loader = new GLTFLoader();
-      loader.setMeshoptDecoder(MeshoptDecoder);
       for (const chosen of candidates) {
         if (cancelled) return;
         try {
@@ -311,13 +321,14 @@ export function TourbillonAssembly({
             }
 
             const { nodeId, layerGroup } = findOwnerSpec(obj);
-            if (nodeId === 'case_bezel') alignBezelNormals(obj.geometry);
+            if (chosen.mode !== 'phase3' && nodeId === 'case_bezel') alignBezelNormals(obj.geometry);
             const parentName = obj.parent?.name ?? '';
             const useOwnName = obj.name && !/^(mesh|primitive)(_\d+)?$/i.test(obj.name);
             const semanticName = useOwnName ? obj.name : parentName || nodeId;
 
             const hint = config.nodes[nodeId]?.material_hint;
-            const matKey = resolveMaterialKey(semanticName, hint, config.material_prefix_rules);
+            const sourceName = Array.isArray(obj.material) ? obj.material[0]?.name : obj.material.name;
+            const matKey = cadFinish[sourceName] ?? resolveMaterialKey(semanticName, hint, config.material_prefix_rules);
 
             // Inspect incoming GLB material for Blender Cycles-baked occlusionTexture (aoMap)
             const incomingMatRaw = Array.isArray(obj.material) ? obj.material[0] : obj.material;
@@ -328,7 +339,14 @@ export function TourbillonAssembly({
                 ? (incomingMatRaw as THREE.MeshStandardMaterial).aoMap
                 : null;
 
-            // Generate exact planar XY UVs ONLY on TEXCOORD_0 (uv) — NEVER touching uv1 (Cycles AO)!
+            // The CAD atlas occupies glTF UV0. Reserve Three's uv1 for AO
+            // and keep uv free for the millimetre-scale finishing patterns.
+            if (chosen.mode === 'phase3' && incomingAoMap) {
+              const geo = obj.geometry;
+              if (geo.getAttribute('uv1')) geo.setAttribute('jewelUV', geo.getAttribute('uv1'));
+              geo.setAttribute('uv1', geo.getAttribute('uv'));
+              geo.deleteAttribute('uv');
+            }
             // All surfaces except the rotational bezel retain Blender split normals.
             if (obj.geometry instanceof THREE.BufferGeometry) {
               ensurePlanarHorologyUVs(obj.geometry, matKey, config.geometry.dial_diameter_mm);
@@ -337,12 +355,30 @@ export function TourbillonAssembly({
             let aoBoundMaterial: THREE.MeshPhysicalMaterial | null = null;
             if (incomingAoMap) {
               const cloned = materialSet.materials[matKey].clone();
-              if (!obj.geometry.getAttribute('uv1') || incomingAoMap.channel !== 1) {
+              if (!obj.geometry.getAttribute('uv1')) {
                 throw new Error(`Missing baked UV channel on ${semanticName}`);
               }
               cloned.aoMap = incomingAoMap.clone();
+              cloned.aoMap.anisotropy = 4;
               cloned.aoMap.channel = 1;
-              cloned.aoMapIntensity = matKey === 'silver_opaline_dial' ? 0.85 : 0.94;
+              cloned.aoMapIntensity = matKey === 'enamel' ? 0.55 : 0.9;
+              if (obj.geometry.getAttribute('jewelUV')) {
+                // The jewel seat, concavity and drilled bore are CAD geometry.
+                // Shape the transmitted colour at each stone's individual rim.
+                cloned.customProgramCacheKey = () => 'v3b-corundum';
+                cloned.onBeforeCompile = (shader) => {
+                  shader.vertexShader = 'attribute vec2 jewelUV; varying vec2 vStone;\n' +
+                    shader.vertexShader.replace('#include <begin_vertex>',
+                      '#include <begin_vertex>\n vStone = 2.0 * jewelUV - 1.0;');
+                  shader.fragmentShader = 'varying vec2 vStone;\n' + shader.fragmentShader.replace(
+                    '#include <color_fragment>', `#include <color_fragment>
+                      float radius = length(vStone);
+                      float rim = smoothstep(0.64, 0.97, radius);
+                      float inner = smoothstep(0.06, 0.40, radius);
+                      diffuseColor.rgb *= (0.48 + 0.9 * inner) * (1.0 - 0.65 * rim);
+                    `);
+                };
+              }
               // Three's glossy specular-occlusion term approaches 1 head-on.
               // Retain local indirect shadow in the polished screw and jewel sinks.
               if (cloned.metalness > 0.8) {
@@ -445,6 +481,7 @@ export function TourbillonAssembly({
       const shell = transparentWatch && !xrayMode &&
         (rec.layerGroup === 'case_crystal' || rec.layerGroup === 'dial_hands');
       rec.mesh.visible = layerVisibility[rec.layerGroup] &&
+        (rec.nodeId !== "strap" || (strap && !transparentWatch)) &&
         !((trainOnly || transparentWatch) && rec.nodeId === 'upper_bridge');
       const crystal = rec.materialKey === 'sapphire_crystal';
       rec.mesh.castShadow = rec.mesh.receiveShadow = !crystal && !shell;
@@ -465,7 +502,7 @@ export function TourbillonAssembly({
           glass.transparent = true;
           glass.depthWrite = false;
           glass.side = THREE.FrontSide;
-          const dial = rec.materialKey === 'silver_opaline_dial';
+          const dial = rec.materialKey === 'silver_opaline_dial' || rec.materialKey === 'enamel';
           const hand = rec.nodeId === 'minute_hand' || rec.nodeId === 'hour_hand';
           glass.opacity = dial ? 0.13 : hand ? 0.53 : rec.layerGroup === 'dial_hands' ? 0.72 :
             rec.nodeId === 'case_caseback' ? 0.14 : 0.38;
@@ -478,7 +515,7 @@ export function TourbillonAssembly({
       }
     }
     return () => shells.forEach(material => material.dispose());
-  }, [loadedScene, layerVisibility, transparentWatch, xrayMode, materialSet]);
+  }, [loadedScene, strap, layerVisibility, transparentWatch, xrayMode, materialSet]);
 
   const getMaterial = useMemo(() => {
     return (key: HorologyMaterialKey): THREE.Material => {
