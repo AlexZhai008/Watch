@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Box, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
+import './cycles-cover.css';
+
+const views = [
+  ['front', '正面表盘'],
+  ['back', '背透机芯'],
+  ['detail', '陀飞轮微距'],
+  ['movement', '机芯微距'],
+];
+const original = (id: string) => './assets/atelier/V3b-' + id + '.png';
+
+export function CyclesCover({ view, onView }: { view: number; onView: (n: number) => void }) {
+  const [zoomed, setZoomed] = useState(false);
+  const [id, name] = views[view];
+  const photo = useRef<HTMLButtonElement>(null);
+  function select(n: number) {
+    setZoomed(false);
+    onView((n + views.length) % views.length);
+  }
+  useEffect(() => {
+    const navigate = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'ArrowLeft') select(view - 1);
+      if (e.key === 'ArrowRight') select(view + 1);
+      if (e.key === 'Escape') setZoomed(false);
+    };
+    window.addEventListener('keydown', navigate);
+    return () => window.removeEventListener('keydown', navigate);
+  });
+  function focusAt(x: number, y: number) {
+    const el = photo.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty('--focus', ((x - rect.left) / rect.width) * 100 + '% ' +
+      ((y - rect.top) / rect.height) * 100 + '%');
+  }
+
+  return (
+    <main className="cover">
+      <header className="cover-signature"><span aria-hidden="true">✠</span> VACHERON CONSTANTIN</header>
+      <section className="cover-copy">
+        <p className="cover-ref">REF. 6000T <i /> CALIBRE 2160</p>
+        <h1>Traditionnelle <em>Tourbillon</em></h1>
+        <p className="cover-spec">18K 玫瑰金 <span>·</span> 表径 41 毫米</p>
+        <a className="cover-enter" href="#3d">
+          <Box size={19} strokeWidth={1.4} />探索机械结构<span>3D</span>
+          <ArrowUpRight size={18} strokeWidth={1.6} />
+        </a>
+      </section>
+      <nav className="cover-views" aria-label="Cycles 渲染视角">
+        {views.map(([key, label], i) => (
+          <button key={key} type="button" aria-pressed={i === view} onClick={() => select(i)}>
+            <img src={original(key)} alt="" fetchPriority={i === view ? 'high' : 'low'} />
+            {label}
+          </button>
+        ))}
+      </nav>
+      <section className="cover-frame" aria-label="Cycles 原图">
+        <button className="cover-photo" type="button" ref={photo} aria-pressed={zoomed}
+          aria-label={zoomed ? '缩小原图' : '放大原图'}
+          onClick={e => {
+            if (e.detail) focusAt(e.clientX, e.clientY);
+            else photo.current?.style.removeProperty('--focus');
+            setZoomed(!zoomed);
+          }}
+          onPointerMove={e => { if (zoomed) focusAt(e.clientX, e.clientY); }}>
+          <img key={id} src={original(id)} alt={'Traditionnelle Tourbillon · ' + name} fetchPriority="high" draggable={false} />
+          <span>{zoomed ? <ZoomOut size={20} /> : <ZoomIn size={20} />}</span>
+        </button>
+        <div className="cover-caption">
+          <span aria-live="polite">0{view + 1} / 04　{name}</span>
+          <a href={original(id)} target="_blank" rel="noopener noreferrer">查看原图 <ArrowUpRight size={14} /></a>
+          <button type="button" aria-label="上一张" onClick={() => select(view - 1)}><ChevronLeft size={20} /></button>
+          <button type="button" aria-label="下一张" onClick={() => select(view + 1)}><ChevronRight size={20} /></button>
+        </div>
+      </section>
+    </main>
+  );
+}
