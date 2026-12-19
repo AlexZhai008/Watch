@@ -365,7 +365,7 @@ export function TourbillonAssembly({
               if (obj.geometry.getAttribute('jewelUV')) {
                 // The jewel seat, concavity and drilled bore are CAD geometry.
                 // Shape the transmitted colour at each stone's individual rim.
-                cloned.customProgramCacheKey = () => 'v3b-corundum';
+                cloned.customProgramCacheKey = () => 'v3b-corundum-socket';
                 cloned.onBeforeCompile = (shader) => {
                   shader.vertexShader = 'attribute vec2 jewelUV; varying vec2 vStone;\n' +
                     shader.vertexShader.replace('#include <begin_vertex>',
@@ -373,18 +373,49 @@ export function TourbillonAssembly({
                   shader.fragmentShader = 'varying vec2 vStone;\n' + shader.fragmentShader.replace(
                     '#include <color_fragment>', `#include <color_fragment>
                       float radius = length(vStone);
-                      float rim = smoothstep(0.64, 0.97, radius);
-                      float inner = smoothstep(0.06, 0.40, radius);
-                      diffuseColor.rgb *= (0.48 + 0.9 * inner) * (1.0 - 0.65 * rim);
+                      float rim = smoothstep(0.67, 0.99, radius);
+                      float inner = smoothstep(0.15, 0.50, radius);
+                      diffuseColor.rgb *= (0.20 + 1.25 * inner) * (1.0 - 0.78 * rim);
                     `);
+                  shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <transmission_fragment>', `#include <transmission_fragment>
+                     // Longer internal light paths at the bevel and the oil sink.
+                     totalDiffuse *= mix(vec3(.37,.16,.29), vec3(1.), inner * (1. - rim));`);
                 };
               }
               // Three's glossy specular-occlusion term approaches 1 head-on.
               // Retain local indirect shadow in the polished screw and jewel sinks.
               if (cloned.metalness > 0.8) {
                 const striped = matKey === 'cotes_de_geneve';
-                cloned.customProgramCacheKey = () => striped ? 'ao-anglage' : 'ao-metal';
+                const brass = matKey === 'satin_brass' || matKey === 'mass';
+                cloned.customProgramCacheKey = () => striped ? 'ao-anglage' : brass ? 'ao-radial' : 'ao-metal';
                 cloned.onBeforeCompile = (shader) => {
+                  // Correct reflection parallax for the finite studio, including
+                  // the broad flat faces of the bridges and the hour indices.
+                  const env = THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
+                    'envMapRotation * reflectVec',
+                    `envMapRotation * normalize(reflectVec + .014 * clamp(
+                      cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz,
+                      vec3(-24.), vec3(24.)))`);
+                  shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>', env);
+                  // Reuse the two directional shadow samples. A wheel under
+                  // a bridge sees less of the corresponding side of the tent.
+                  const lights = THREE.ShaderChunk.lights_fragment_begin.replace(
+                    /directLight\.color \*= (.*getShadow\( directionalShadowMap.*);/,
+                    `watchShadow[ UNROLLED_LOOP_INDEX ] = $1;
+                     directLight.color *= watchShadow[ UNROLLED_LOOP_INDEX ];`);
+                  shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <lights_fragment_begin>', 'vec2 watchShadow = vec2(1.);\n' + lights);
+                  if (brass) {
+                    shader.fragmentShader = shader.fragmentShader.replace(
+                      '#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+                      #ifdef USE_ANISOTROPY
+                        // XY UVs are centred on the local wheel pivot.
+                        vec2 radial = vUv - .5;
+                        radial *= inversesqrt(max(dot(radial, radial), 1.e-9));
+                        tbn = tbn * mat3(-radial.y, radial.x, 0., -radial.x, -radial.y, 0., 0., 0., 1.);
+                      #endif`);
+                  }
                   // Satin-grain the broad lands only. Polished bevels and
                   // countersinks reflect a sharper strip of the same light tent.
                   if (striped) {
@@ -402,6 +433,9 @@ export function TourbillonAssembly({
                     `#include <aomap_fragment>
                     #ifdef USE_AOMAP
                       reflectedLight.indirectSpecular *= mix(1.0, ambientOcclusion, 0.82);
+                      float keySide = smoothstep(-.50, .50, (vec4(normal,0.) * viewMatrix).y);
+                      float visibility = mix(watchShadow.y, watchShadow.x, keySide);
+                      reflectedLight.indirectSpecular *= mix(.52, 1., visibility);
                     #endif`,
                   );
                 };

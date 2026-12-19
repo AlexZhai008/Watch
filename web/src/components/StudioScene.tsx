@@ -14,6 +14,7 @@ import type {
 } from '../types/horology';
 import { DEFAULT_SHOWCASE_TIME_SEC, solveCalibre2160 } from '../engine/kinematics';
 import { TourbillonAssembly } from './TourbillonAssembly';
+import { WatchOptics } from './WatchOptics';
 
 interface CameraPresetPose {
   roll?: number;
@@ -387,35 +388,42 @@ function ApertureReferenceRing({
   );
 }
 
-// Continuous angular gradients avoid reflecting finite card edges in the bezel.
+// Radiance cards from the V3b photography rig, in CAD millimetres.
+// Capture once and let Three prefilter the HDR cube for each surface roughness.
 function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
   return (
     <Environment key={theme} resolution={512} frames={1}>
       <mesh scale={64}>
         <sphereGeometry args={[1, 48, 32]} />
         <shaderMaterial side={THREE.BackSide} toneMapped={false}
-          uniforms={{ gain: { value: theme === 'dark' ? 0.48 : 0.39 } }}
+          uniforms={{ gain: { value: theme === 'dark' ? .57 : .51 } }}
           vertexShader={`varying vec3 dir;
             void main(){dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
           fragmentShader={`varying vec3 dir;
             uniform float gain;
-            float box(vec3 d,vec3 axis,vec3 up,float w,float h){
-              vec3 n=normalize(axis), u=normalize(cross(n,up));
-              vec2 p=vec2(dot(d,u)/w,dot(d,cross(u,n))/h);
-              return smoothstep(0.,.5,dot(n,d))*exp(-dot(p*p,p*p));
+            float panel(vec3 ray, vec3 center, vec2 size, float softness) {
+              vec3 n = normalize(center);
+              vec3 right = normalize(cross(vec3(0,1,0), n));
+              vec3 up = cross(n, right);
+              float incidence = dot(ray, n);
+              vec2 uv = vec2(dot(ray, right), dot(ray, up)) * (2. * length(center) / max(.001, incidence)) / size;
+              float edge = max(abs(uv.x), abs(uv.y));
+              return step(.001, incidence) * (1. - smoothstep(1. - softness, 1. + softness, edge))
+                     * (1. - .16 * clamp(uv.y, -1., 1.));
             }
-            void main(){
-              vec3 d=normalize(dir), y=vec3(0,1,0), z=vec3(0,0,1);
-              float a=.095+.055*d.y;
-              a+=3.1*box(d,vec3(.85,.58,.55),y,.38,.69);
-              a+=1.65*box(d,vec3(-1.,.22,-.18),y,.29,.82);
-              a+=1.3*box(d,vec3(.32,1.,-.3),z,.21,.75);
-              a+=1.9*box(d,vec3(-.6,-.68,.6),y,.34,.62);
-              a+=2.3*box(d,vec3(.7,.32,-1.),y,.34,.66);
-              a+=1.71*box(d,vec3(.23,-1.,-.26),z,.26,.73);
-              a+=.54*box(d,vec3(-.06,-1.,.70),z,.29,.45);
-              a+=.64*box(d,vec3(-.48,-1.,-.18),z,.16,.68);
-              gl_FragColor=vec4(vec3(.028)+gain*a*vec3(1.,.985,.965),1.);
+            void main() {
+              vec3 d = normalize(vec3(dir.x, -dir.z, dir.y));
+              d.xz *= d.z < 0. ? -1. : 1.;
+              vec3 light = vec3(.043,.039,.037) + vec3(.12,.115,.11) * smoothstep(.18,.98,d.z);
+              light += vec3(3.9,3.7,3.5) * panel(d, vec3(-42,26,48), vec2(40,61), .22);
+              light += vec3(6.7,6.9,7.1) * panel(d, vec3(45,5,28), vec2(13,70), .13);
+              light += vec3(1.9,1.9,1.87) * panel(d, vec3(26,10,58), vec2(16,65), .24);
+              light += vec3(9.,8.5,8.) * panel(d, vec3(16,34,28), vec2(40,3), .17);
+              light += vec3(11.,9.8,8.8) * panel(d, vec3(6,46,15), vec2(55,8), .09);
+              light += vec3(6.7) * panel(d, vec3(-30,-39,11), vec2(40,9), .15);
+              light += vec3(4.,3.86,3.8) * panel(d, vec3(4,-38,59), vec2(44,22), .25);
+              light += vec3(.76,.77,.80) * panel(d, vec3(-16,5,61), vec2(36,58), .42);
+              gl_FragColor=vec4(gain * light,1.);
             }`}
         />
       </mesh>
@@ -445,6 +453,11 @@ export function StudioScene({
   const isFullWatch = isFullWatchMode(assetMode);
   const isMobile =
     typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+  // Give thin dial printing subpixel coverage even on 1x screens, without
+  // multiplying the memory cost of the HDR buffer on high-density displays.
+  const pixels = window.innerWidth * window.innerHeight;
+  const dpr = Math.max(1, Math.min(Math.sqrt(3100000 / Math.max(1, pixels)),
+    THREE.MathUtils.clamp(window.devicePixelRatio, isMobile ? 1.65 : 1.35, 1.8)));
 
   const bgColor = isDark ? '#0a0b0f' : '#efede7';
   const initialPresets = getCameraPresets(assetMode, config.tourbillon_center_mm[1]);
@@ -453,7 +466,7 @@ export function StudioScene({
   return (
     <Canvas
       shadows="percentage"
-      dpr={isMobile ? [1, 1.25] : [1, 1.5]}
+      dpr={dpr}
       camera={{
         fov: 32,
         near: 1,
@@ -463,42 +476,45 @@ export function StudioScene({
       gl={{
         antialias: true,
         powerPreference: 'high-performance',
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: isDark ? 1.15 : 1.04,
+        toneMapping: THREE.AgXToneMapping,
+        toneMappingExposure: isDark ? 1.12 : 1.02,
       }}
       className="studio-canvas"
     >
       <color attach="background" args={[bgColor]} />
 
       <HorologyStudioEnvironment theme={theme} />
+      {assetMode === 'phase3' && <WatchOptics dark={isDark}
+        transparent={transparentWatch || xrayMode}
+        macro={activePreset?.id === 'macro'} />}
 
-      <ambientLight intensity={isDark ? 0.24 : 0.52} color={isDark ? '#c9d4e8' : '#ffffff'} />
+      <ambientLight intensity={isDark ? 0.095 : 0.21} color={isDark ? '#c9d4e8' : '#ffffff'} />
 
       <directionalLight
         position={[24, 38, 22]}
-        intensity={isDark ? 2.15 : 1.75}
+        intensity={isDark ? 1.65 : 1.31}
         color="#fff6ea"
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        shadow-mapSize-width={isMobile ? 1024 : 2048}
+        shadow-mapSize-height={isMobile ? 1024 : 2048}
         shadow-camera-near={4}
         shadow-camera-far={110}
         shadow-camera-left={-shadowExtent}
         shadow-camera-right={shadowExtent}
         shadow-camera-top={shadowExtent}
         shadow-camera-bottom={-shadowExtent}
-        shadow-bias={-0.0004}
+        shadow-bias={-0.00012} shadow-normalBias={.012}
         shadow-radius={3}
       />
 
       <directionalLight
         position={[-22, 18, -18]}
-        intensity={isDark ? 0.95 : 0.75}
+        intensity={isDark ? .44 : .38}
         color="#cfe3ff"
       />
 
-      <directionalLight position={[-12, -24, 9]} intensity={1.2} color="#fff5e7"
-        castShadow shadow-mapSize-width={1536} shadow-mapSize-height={1536}
+      <directionalLight position={[-12, -24, 9]} intensity={.95} color="#fff5e7"
+        castShadow shadow-mapSize-width={isMobile ? 1024 : 2048} shadow-mapSize-height={isMobile ? 1024 : 2048}
         shadow-camera-near={1} shadow-camera-far={75}
         shadow-camera-left={-23} shadow-camera-right={23}
         shadow-camera-top={23} shadow-camera-bottom={-23}
@@ -506,7 +522,7 @@ export function StudioScene({
 
       <pointLight
         position={[8, -22, 12]}
-        intensity={isDark ? 26 : 32}
+        intensity={isDark ? 16 : 21}
         distance={80}
         color="#fff0dd"
       />

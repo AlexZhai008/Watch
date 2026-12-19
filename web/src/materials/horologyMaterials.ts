@@ -669,27 +669,29 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 1. Black-Polished Steel (Poli Noir) — Upper Tourbillon Bar Bridge & Polished Bridge Screws
   const blackPolishedSteel = new THREE.MeshPhysicalMaterial({
     name: 'black_polished_steel',
-    color: new THREE.Color('#eef1f6'),
+    color: new THREE.Color(.708, .715, .745),
     metalness: 1.0,
-    roughness: 0.05,
-    clearcoat: 0.72,
+    roughness: 0.153,
+    clearcoat: 0,
     clearcoatRoughness: 0.025,
     reflectivity: 1.0,
     envMapIntensity: 1.6,
+    anisotropy: 0.32,
   });
 
   // 2. Brushed Rhodium / Steel — Maltese Cross Cage, Pillars, Ratchet
   const brushedRhodium = new THREE.MeshPhysicalMaterial({
     name: 'brushed_rhodium',
-    color: new THREE.Color('#dce1e8'),
-    metalness: 0.98,
+    color: new THREE.Color(.187, .19, .198),
+    metalness: 0.9,
     roughness: 0.2,
     roughnessMap: linearBrush,
     bumpMap: linearBrush,
     bumpScale: 0.008,
-    clearcoat: 0.28,
+    clearcoat: 0,
     clearcoatRoughness: 0.12,
     envMapIntensity: 1.4,
+    anisotropy: 0.42,
   });
 
   // 3a. Satin 18K 5N Pink Gold — Balance Rim, Peripheral Drive Ring, Chatons
@@ -709,10 +711,10 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 3b. Mirror-Polished 18K 5N Pink Gold — Case, Bezel, Lugs, Crown, Faceted Dauphine Hands, Indices
   const pinkGold5NPolished = new THREE.MeshPhysicalMaterial({
     name: 'pink_gold_5n_polished',
-    color: new THREE.Color('#f2af7e'),
+    color: new THREE.Color(1, .517, .272),
     metalness: 1.0,
-    roughness: 0.145,
-    clearcoat: 0.24,
+    roughness: 0.128,
+    clearcoat: 0,
     clearcoatRoughness: 0.115,
     reflectivity: 1.0,
     envMapIntensity: 1.62,
@@ -750,31 +752,32 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   const satinBrass = new THREE.MeshPhysicalMaterial({
     name: 'satin_brass',
     color: new THREE.Color('#d2aa66'),
-    metalness: 0.96,
+    metalness: 0.92,
     roughness: 0.23,
     roughnessMap: radialBrush,
     bumpMap: radialBrush,
     bumpScale: 0.008,
-    clearcoat: 0.18,
+    clearcoat: 0,
     clearcoatRoughness: 0.18,
     envMapIntensity: 1.35,
+    anisotropy: 0.42,
   });
 
   // 5. Synthetic Corundum Ruby — Pallet Stones, Cap Jewel, Impulse Pin, Bearing Jewels
   const syntheticRuby = new THREE.MeshPhysicalMaterial({
     name: 'synthetic_ruby',
-    color: new THREE.Color('#811136'),
+    color: new THREE.Color(.152, .003, .042),
     emissive: new THREE.Color('#420413'),
-    emissiveIntensity: 0.05,
-    metalness: 0.0,
-    roughness: 0.04,
-    transmission: 0.36,
-    ior: 1.77,
-    thickness: 0.65,
-    attenuationColor: new THREE.Color('#8e0625'),
-    attenuationDistance: 0.85,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+    emissiveIntensity: 0,
+    metalness: 0.025,
+    roughness: 0.097,
+    transmission: 0.48,
+    ior: 1.76,
+    thickness: 0.32,
+    attenuationColor: new THREE.Color('#b70c4e'),
+    attenuationDistance: 0.55,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.038,
     specularIntensity: 1.0,
     envMapIntensity: 1.65,
   });
@@ -820,12 +823,12 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 6b. Blued / Nivarox Hairspring Alloy Ribbon
   const hairspringAlloy = new THREE.MeshPhysicalMaterial({
     name: 'hairspring_alloy',
-    color: new THREE.Color('#3c64a8'),
-    metalness: 0.95,
-    roughness: 0.16,
-    iridescence: 0.22,
+    color: new THREE.Color(.055, .051, .062),
+    metalness: 0.96,
+    roughness: 0.19,
+    iridescence: 0,
     iridescenceIOR: 1.45,
-    clearcoat: 0.4,
+    clearcoat: 0,
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.55,
   });
@@ -833,13 +836,13 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 7. Hardened Escapement Steel — Escape Wheel, Pinion, Pallet Fork, Keyless Works
   const escapementSteel = new THREE.MeshPhysicalMaterial({
     name: 'escapement_steel',
-    color: new THREE.Color('#d6dce5'),
-    metalness: 1.0,
-    roughness: 0.11,
-    roughnessMap: linearBrush,
+    color: new THREE.Color(.055, .051, .062),
+    metalness: 0.96,
+    roughness: 0.19,
+    roughnessMap: null,
     bumpMap: linearBrush,
     bumpScale: 0.004,
-    clearcoat: 0.42,
+    clearcoat: 0,
     clearcoatRoughness: 0.06,
     envMapIntensity: 1.52,
   });
@@ -852,11 +855,11 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     roughnessMap: cotesMaps.bumpMap,
     bumpMap: cotesMaps.bumpMap,
     bumpScale: 0.003,
-    metalness: 0.98,
+    metalness: 0.84,
     roughness: 0.41,
     anisotropy: 0.42,
     anisotropyRotation: -Math.PI / 18,
-    clearcoat: 0.04,
+    clearcoat: 0,
     clearcoatRoughness: 0.22,
     envMapIntensity: 1.05,
   });
@@ -891,21 +894,29 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   // 11. Anti-Reflective Sapphire Crystal (Front Domed & Exhibition Caseback)
   const sapphireCrystal = new THREE.MeshPhysicalMaterial({
     name: 'sapphire_crystal',
-    color: new THREE.Color('#eef6ff'),
-    metalness: 0.04,
-    roughness: 0.02,
+    color: new THREE.Color('#20252d'),
+    metalness: 0,
+    roughness: 0.026,
     ior: 1.77,
-    reflectivity: 1.0,
-    clearcoat: 1.0,
+    clearcoat: 0.15,
     clearcoatRoughness: 0.015,
-    iridescence: 0.22,
+    iridescence: 0.07,
     iridescenceIOR: 1.38,
     iridescenceThicknessRange: [140, 320],
     transparent: true,
-    opacity: 0.035,
+    opacity: 0.055,
     depthWrite: false,
     envMapIntensity: 0.85,
   });
+
+  // The AR-coated surface remains clear straight on, reflecting the studio
+  // mainly at grazing angles. Keep both glass discs out of the shadow pass.
+  sapphireCrystal.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+      `float grazing = 1. - saturate(dot(normal, normalize(vViewPosition)));
+       diffuseColor.a += .42 * pow(grazing, 3.);
+       #include <opaque_fragment>`);
+  };
 
   // 12. X-Ray Technical Inspection Material (Metal Components)
   const xrayMetal = new THREE.MeshPhysicalMaterial({
@@ -933,30 +944,31 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     opacity: 0.88,
   });
 
-  // The strap has sculpted scales. Keep the grain much finer than the seams.
-  const pores = new Uint8Array(256 * 256);
+  // R drives dial grain. G controls the much smaller variation in case polish.
+  const pores = new Uint8Array(256 * 256 * 2);
   let seed = 6000;
-  for (let i = 0; i < pores.length; i++) {
+  for (let i = 0; i < pores.length; i += 2) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     pores[i] = seed >>> 24;
+    pores[i+1] = 117 + (seed >>> 27);
   }
-  const grain = new THREE.DataTexture(pores, 256, 256, THREE.RedFormat);
+  const grain = new THREE.DataTexture(pores, 256, 256, THREE.RGFormat);
   grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
   grain.generateMipmaps = true;
   grain.magFilter = THREE.LinearFilter;
   grain.minFilter = THREE.LinearMipmapLinearFilter;
   grain.needsUpdate = true;
   const materials: Record<HorologyMaterialKey, THREE.MeshPhysicalMaterial> = {
-    leather: new THREE.MeshPhysicalMaterial({ color: 0x381e17, roughness: .43,
-      clearcoat: .14, clearcoatRoughness: .35, bumpMap: grain, bumpScale: .009 }),
-    thread: new THREE.MeshPhysicalMaterial({ color: 0x542d21, roughness: .61 }),
-    enamel: new THREE.MeshPhysicalMaterial({ color: 0xf4ede5, metalness: .12, roughness: .53 }),
+    leather: new THREE.MeshPhysicalMaterial({ color: 0x381e17, roughness: .325,
+      clearcoat: .038, clearcoatRoughness: .33, bumpMap: grain, bumpScale: .009 }),
+    thread: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.025, .005, .004), roughness: .54 }),
+    enamel: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.908, .828, .782), metalness: .11, roughness: .52, bumpMap: grain, bumpScale: .0007 }),
     ink: new THREE.MeshPhysicalMaterial({ color: 0x151214, roughness: .6,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     inlay: new THREE.MeshPhysicalMaterial({ color: 0x613721, metalness: .54, roughness: .41 }),
-    letters: new THREE.MeshPhysicalMaterial({ color: 0x9d5b24, metalness: .38, roughness: .46 }),
-    mass: new THREE.MeshPhysicalMaterial({ color: 0xffcf87, metalness: .94, roughness: .25 }),
-    screw: new THREE.MeshPhysicalMaterial({ color: 0x403e43, metalness: .9, roughness: .16 }),
+    letters: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.117, .02, 0), metalness: .06, roughness: .49 }),
+    mass: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(1, .632, .251), metalness: .95, roughness: .245, anisotropy: .42 }),
+    screw: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(.037, .034, .037), metalness: .91, roughness: .17 }),
     black_polished_steel: blackPolishedSteel,
     brushed_rhodium: brushedRhodium,
     pink_gold_5n: pinkGold5N,
@@ -999,14 +1011,22 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     m.roughness = 1;
     m.bumpScale = height;
   };
-  applyFinish('cotes_de_geneve', 'geneva', .004);
-  applyFinish('satin_brass', 'brass', .006);
-  applyFinish('leather', 'saddle', .018);
-  applyFinish('brushed_rhodium', 'steel', .005);
-  materials.leather.color.setRGB(1.4, 1.2, 1.1);
-  materials.satin_brass.metalness = .94;
-  materials.cotes_de_geneve.metalness = .9;
-  materials.cotes_de_geneve.envMapIntensity = .94;
+  applyFinish('cotes_de_geneve', 'geneva', .003);
+  applyFinish('satin_brass', 'brass', .004);
+  applyFinish('leather', 'saddle', .012);
+  applyFinish('brushed_rhodium', 'steel', .004);
+  // The steel tile stores bright steel roughness. Slate has a satin finish.
+  materials.brushed_rhodium.roughness = .34 / .153;
+  materials.leather.specularIntensity = .32;
+  materials.leather.roughness = 1.24;
+  materials.satin_brass.color.setRGB(.68, .57, .43);
+  materials.cotes_de_geneve.color.setRGB(.79, .81, .83);
+  materials.mass.color.multiplyScalar(.82);
+  materials.synthetic_ruby.specularIntensity = .58;
+  materials.pink_gold_5n_polished.roughnessMap = grain;
+  materials.pink_gold_5n_polished.roughness = .25;
+  materials.mass.bumpMap = linearBrush;
+  materials.mass.bumpScale = .0025;
 
   const textures = [
     ...baked,
@@ -1255,6 +1275,11 @@ export function ensurePlanarHorologyUVs(
     matKey === 'gold_22k_rotor';
 
   const needsPatternUV =
+    matKey === 'enamel' ||
+    matKey === 'black_polished_steel' ||
+    matKey === 'escapement_steel' ||
+    matKey === 'pink_gold_5n_polished' ||
+    matKey === 'mass' ||
     matKey === 'leather' ||
     matKey === 'perlage' ||
     matKey === 'brushed_rhodium' ||
