@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { parts, type Transmission } from '../engine/transmission';
 import type { KinematicsState } from '../types/horology';
 import './drive.css';
@@ -18,13 +18,42 @@ interface Props {
 
 export function DrivePanel({ selected, select, drive, state, setting, setSetting, showTrain, showClasp, speed }: Props) {
   const tilt = useRotorTilt(drive);
+  const pointerWindRef = useRef(false);
+  const pressStartRef = useRef(0);
   useEffect(() => {
-    const stop = () => drive.setHoldWind(false);
-    if (setting) stop();
-    window.addEventListener('blur', stop);
+    const stop = () => {
+      if (!pressStartRef.current) {
+        drive.setHoldWind(false, false);
+        return;
+      }
+      const heldMs = performance.now() - pressStartRef.current;
+      pressStartRef.current = 0;
+      drive.setHoldWind(false, heldMs < 220);
+    };
+    const cancel = () => {
+      pressStartRef.current = 0;
+      drive.setHoldWind(false, false);
+    };
+    const checkButtons = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) stop();
+    };
+    if (setting) cancel();
+    window.addEventListener('pointerup', stop, true);
+    window.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('mouseup', stop, true);
+    window.addEventListener('touchend', stop, true);
+    window.addEventListener('touchcancel', cancel, true);
+    window.addEventListener('pointermove', checkButtons, true);
+    window.addEventListener('blur', cancel);
     return () => {
-      window.removeEventListener('blur', stop);
-      stop();
+      window.removeEventListener('pointerup', stop, true);
+      window.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('mouseup', stop, true);
+      window.removeEventListener('touchend', stop, true);
+      window.removeEventListener('touchcancel', cancel, true);
+      window.removeEventListener('pointermove', checkButtons, true);
+      window.removeEventListener('blur', cancel);
+      cancel();
     };
   }, [drive, setting]);
   const gravity = <span className="rotor-gravity" title="拖动腕表，自动陀会随重力和惯性摆动">
@@ -71,15 +100,25 @@ export function DrivePanel({ selected, select, drive, state, setting, setSetting
           title={setting ? undefined : '单击上链一圈，按住可持续上链'}
           onPointerDown={e => {
             if (setting || e.button !== 0) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
+            pointerWindRef.current = true;
+            pressStartRef.current = performance.now();
             drive.setHoldWind(true);
           }}
-          onPointerUp={() => { if (!setting) drive.setHoldWind(false); }}
-          onPointerCancel={() => drive.setHoldWind(false)}
-          onLostPointerCapture={() => drive.setHoldWind(false)}
-          onClick={e => {
-            if (setting) drive.turnCrown(true, 1);
-            else if (e.detail === 0) drive.turnCrown(false, 1);
+          onContextMenu={e => {
+            if (!setting) {
+              e.preventDefault();
+              pressStartRef.current = 0;
+              drive.setHoldWind(false, false);
+            }
+          }}
+          onClick={() => {
+            if (setting) {
+              drive.turnCrown(true, 1);
+            } else if (pointerWindRef.current) {
+              pointerWindRef.current = false;
+            } else {
+              drive.turnCrown(false, 1);
+            }
           }}
         >
           {setting ? '拨快 5 分' : '上链一圈'}

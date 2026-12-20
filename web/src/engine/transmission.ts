@@ -117,7 +117,7 @@ export class Transmission {
     this.commands.push({ turns, setting, done: 0 });
   }
 
-  setHoldWind(active: boolean) {
+  setHoldWind(active: boolean, completeTurn?: boolean) {
     if (active) {
       if (!this.holdingWind) {
         this.holdingWind = true;
@@ -127,7 +127,8 @@ export class Transmission {
     }
     if (!this.holdingWind) return;
     this.holdingWind = false;
-    if (this.holdTurns < 0.12) {
+    const isTap = completeTurn ?? this.holdTurns < 0.07;
+    if (isTap) {
       this.commands.push({ turns: Math.max(0.01, 1 - this.holdTurns), setting: false, done: 0 });
     } else {
       this.commands = this.commands.filter(c => c.setting);
