@@ -31,6 +31,11 @@ export function DrivePanel({ selected, select, drive, state, setting, setSetting
   const reference = selected === 'escape_wheel' ? '相对框架' : selected === 'case_crown' || selected.includes('bevel') ? '从表冠看' : '从表盘看';
   const direction = Math.abs(rpm) < 0.00005 ? '静止' : rpm > 0 ? '逆时针' : '顺时针';
   const remaining = (state.drive?.reserve ?? 0) / 3600;
+  const clutch = state.drive;
+  const clutchStatus = !clutch ? '' : clutch.release > 1e-6 ? '上链离合暂时退让'
+    : clutch.pull <= 1e-6 ? '上链端接合'
+    : clutch.pull >= .8 - 1e-6 ? '拨针端接合'
+    : '离合切换中';
   return (
     <section className="drive-panel glass-panel" aria-label="传动观察">
       <div>
@@ -50,6 +55,7 @@ export function DrivePanel({ selected, select, drive, state, setting, setSetting
         <button aria-pressed={!setting} onClick={() => setSetting(false)}>按入上链</button>
         <button aria-pressed={setting} onClick={() => setSetting(true)}>拉出拨针</button>
       </div>
+      {clutchStatus && <small>{clutchStatus}</small>}
       <div>
         <button onClick={() => drive.turnCrown(setting, 1)}>{setting ? '拨快 5 分' : '上链一圈'}</button>
         <button onClick={() => drive.turnCrown(setting, -1)}>{setting ? '回拨 5 分' : '反转空行'}</button>

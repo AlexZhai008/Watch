@@ -638,7 +638,10 @@ export function TourbillonAssembly({
     for (const rec of loadedScene.boundMeshes) {
       const shell = transparentWatch && !xrayMode &&
         (rec.layerGroup === 'case_crystal' || rec.layerGroup === 'dial_hands');
-      rec.mesh.visible = layerVisibility[rec.layerGroup] &&
+      // The crown and its stem share a node with the case layer. Keep their
+      // drive path visible when the train view hides the rest of the case.
+      const showCrownDrive = loadedScene.mode === 'phase3' && trainOnly && rec.nodeId === 'case_crown';
+      rec.mesh.visible = (layerVisibility[rec.layerGroup] || showCrownDrive) &&
         (!rec.nodeId.startsWith('strap') || (strap && !transparentWatch)) &&
         !((trainOnly || transparentWatch) && rec.nodeId === 'upper_bridge');
       const crystal = rec.materialKey === 'sapphire_crystal';
