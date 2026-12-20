@@ -10,6 +10,15 @@ const referenceSeconds = 36540;
 const camRatio = 183 / 14 * 8 / 48 * 8 / 56;
 const minutesPerStemTurn = 60 * 7 / 12;
 const pitch = turn / 8;
+// Smooth Breguet clutch ramp lift (mm) matched to V4.2 CAD tooth geometry.
+// Zero collision across 0..45°; 0.135 mm peak sits inside the 0.139 mm spring envelope.
+function clutchLift(relRad: number): number {
+  const deg = ((((relRad % pitch) + pitch) % pitch) / pitch) * 45;
+  if (deg <= 2.5 || deg >= 25.0) return 0;
+  if (deg < 3.6) return 0.135 * (deg - 2.5) / 1.1;
+  if (deg <= 15.2) return 0.135;
+  return 0.135 * (25.0 - deg) / 9.8;
+}
 // Effective pendulum response with the train engaged. The V4.2 mass is centred
 // on CAD -Y at rest. Damping and reflected inertia are visual estimates.
 const angularResponse = 64;
@@ -85,6 +94,9 @@ export class Transmission {
   private setting = false;
   private pull = 0;
   private pawlEnd = 0;
+  private pawlPending = 0;
+  private holdingWind = false;
+  private holdTurns = 0;
   private previousMinute = -turn / 60;
   fold = 0;
   cover = 0;
@@ -105,17 +117,47 @@ export class Transmission {
     this.commands.push({ turns, setting, done: 0 });
   }
 
+  setHoldWind(active: boolean) {
+    if (active) {
+      if (!this.holdingWind) {
+        this.holdingWind = true;
+        this.holdTurns = 0;
+      }
+      return;
+    }
+    if (!this.holdingWind) return;
+    this.holdingWind = false;
+    if (this.holdTurns < 0.12) {
+      this.commands.push({ turns: Math.max(0.01, 1 - this.holdTurns), setting: false, done: 0 });
+    } else {
+      this.commands = this.commands.filter(c => c.setting);
+    }
+    this.holdTurns = 0;
+  }
+
+  private windForwardCrown(dCrown: number) {
+    // Close any Breguet clutch backlash (< 45°) before engaging manual_bevel12.
+    const manualBevel = this.arbor * 134 / 41;
+    const rel = (((this.crown - manualBevel) % pitch) + pitch) % pitch;
+    const gap = rel > 1e-6 ? pitch - rel : 0;
+    const takeup = Math.min(dCrown, gap);
+    this.crown += dCrown;
+    const engaged = dCrown - takeup;
+    if (engaged > 0) this.wind(engaged * 41 / 134);
+  }
+
   private wind(rad: number) {
     this.arbor += rad;
     // Slipping bridle at full wind. Only the stored energy saturates.
     this.reserve = Math.min(capacity, this.reserve + rad / turn * secondsPerDrumTurn);
   }
 
-  private inputs(dt: number) {
+  private inputs(dt: number, minute: number) {
     // Use real time for the rotor, independent of the dial playback multiplier.
     // Camera orbit is inverse case motion. Bearing drag acts on relative speed.
     const orbit = dt > 0 && dt < .5 ? this.caseTurn / dt : 0;
     this.caseTurn = 0;
+    const pawlStep = turn / 48 * 64 / 67;
     for (let t = Math.min(dt, 30); t > 0;) {
       const h = Math.min(t, 1 / 240);
       t -= h;
@@ -133,21 +175,53 @@ export class Transmission {
         const end = Math.abs(edge % 2);
         if (end !== this.pawlEnd && (before-edge*half)*(this.rotor-edge*half) <= 0) {
           this.pawlEnd = end;
-          if (!this.commands.length || this.setting) this.wind(turn / 48 * 64 / 67);
+          if (!this.holdingWind && (!this.commands.length || this.setting)) this.pawlPending += pawlStep;
         }
       }
-      const cmd = this.commands[0];
-      if (cmd) this.setting = cmd.setting;
+      const manualActive = this.holdingWind || (this.commands.length > 0 && !this.commands[0].setting);
+      if (this.pawlPending > 0 && !manualActive) {
+        // Cap pawl drain to <= 6.0 teeth/s on the winding train so solid
+        // spokeless gears never hit stroboscopic wagon-wheel reversal.
+        const advance = Math.min(this.pawlPending, h * pawlStep * 4.5);
+        this.pawlPending -= advance;
+        this.wind(advance);
+      }
+      const cmd = this.holdingWind ? undefined : this.commands[0];
+      if (this.holdingWind) this.setting = false;
+      else if (cmd) this.setting = cmd.setting;
       const target = this.setting ? .8 : 0;
+      const prevPull = this.pull;
       this.pull += Math.sign(target-this.pull) * Math.min(Math.abs(target-this.pull), h*4);
+      // Index the unloaded clutch while traversing neutral so the dogs seat in a gap.
+      if (
+        (this.pull > .139 && this.pull < .7) ||
+        (prevPull <= .139 && this.pull >= .7) ||
+        (prevPull >= .7 && this.pull <= .139)
+      ) {
+        const match = this.setting ? -minute * 12 / 7 : this.arbor * 134 / 41;
+        this.crown = match + Math.round((this.crown - match) / pitch) * pitch;
+      }
       if (this.pull !== target) continue;
+      if (this.holdingWind) {
+        const turns = h / 3.2;
+        this.holdTurns += turns;
+        this.windForwardCrown(turns * turn);
+        continue;
+      }
       if (!cmd) continue;
-      const progress = Math.min(1 - cmd.done, h / (this.setting ? 0.45 : 1.1));
+      const duration = this.setting ? 0.65 : cmd.turns > 0 ? 3.2 * Math.abs(cmd.turns) : 2.4 * Math.abs(cmd.turns);
+      const progress = Math.min(1 - cmd.done, h / duration);
       const turns = progress * cmd.turns;
       cmd.done += progress;
-      this.crown += turns * turn;
-      if (this.setting) this.offset += turns * minutesPerStemTurn * 60;
-      else if (turns > 0) this.wind(turns * turn * 41 / 134);
+      const dCrown = turns * turn;
+      if (this.setting) {
+        this.crown += dCrown;
+        this.offset += turns * minutesPerStemTurn * 60;
+      } else if (dCrown > 0) {
+        this.windForwardCrown(dCrown);
+      } else {
+        this.crown += dCrown;
+      }
       if (cmd.done >= 1) this.commands.shift();
     }
   }
@@ -155,8 +229,8 @@ export class Transmission {
   step(dt: number, rate: number, setting: boolean, config: KinematicsConfig, clock?: Date): KinematicsState {
     const start = windingAngles(this.arbor, this.rotor, this.crown, this.previousMinute);
     const oldOffset = this.offset;
-    if (!this.commands.length) this.setting = setting;
-    this.inputs(dt);
+    if (!this.commands.length && !this.holdingWind) this.setting = setting;
+    this.inputs(dt, this.previousMinute);
     let elapsed = dt * rate;
     if (clock) {
       const wall = clock.getTime() / 1000;
@@ -201,13 +275,8 @@ export class Transmission {
       cannon_pinion: minute, minute_wheel: -minute/3, hour_wheel: minute/12,
       strap_fold: -this.fold * Math.PI, strap_cover: -this.cover * Math.PI/2,
     };
-    // Index the unloaded clutch during neutral travel so the dogs seat in a gap.
-    if (this.pull > .139 && this.pull < .7) {
-      const match = this.setting ? angles.setting_bevel12 : angles.manual_bevel12;
-      this.crown = match + Math.round((this.crown-match)/pitch)*pitch;
-    }
-    const phase = (this.crown - angles.manual_bevel12) / pitch;
-    const release = this.pull < .139 && Math.abs(phase-Math.round(phase)) > .04 ? .139-this.pull : 0;
+    const lift = clutchLift(this.crown - angles.manual_bevel12);
+    const release = this.pull < .139 ? Math.max(0, lift - this.pull) : 0;
     const shifts: Record<string,number> = {
       case_crown: this.pull, clutch_spring: this.pull, sliding_hub: this.pull + release,
       double_pawl: .162 * (1 - Math.cos(angles.cam_56)),

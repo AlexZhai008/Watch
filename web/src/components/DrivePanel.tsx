@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { parts, type Transmission } from '../engine/transmission';
 import type { KinematicsState } from '../types/horology';
 import './drive.css';
@@ -17,6 +18,15 @@ interface Props {
 
 export function DrivePanel({ selected, select, drive, state, setting, setSetting, showTrain, showClasp, speed }: Props) {
   const tilt = useRotorTilt(drive);
+  useEffect(() => {
+    const stop = () => drive.setHoldWind(false);
+    if (setting) stop();
+    window.addEventListener('blur', stop);
+    return () => {
+      window.removeEventListener('blur', stop);
+      stop();
+    };
+  }, [drive, setting]);
   const gravity = <span className="rotor-gravity" title="拖动腕表，自动陀会随重力和惯性摆动">
     重力模式
     {tilt.touch && <button type="button" onClick={tilt.toggle} aria-pressed={tilt.listening}>{tilt.label}</button>}
@@ -57,7 +67,23 @@ export function DrivePanel({ selected, select, drive, state, setting, setSetting
       </div>
       {clutchStatus && <small>{clutchStatus}</small>}
       <div>
-        <button onClick={() => drive.turnCrown(setting, 1)}>{setting ? '拨快 5 分' : '上链一圈'}</button>
+        <button
+          title={setting ? undefined : '单击上链一圈，按住可持续上链'}
+          onPointerDown={e => {
+            if (setting || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drive.setHoldWind(true);
+          }}
+          onPointerUp={() => { if (!setting) drive.setHoldWind(false); }}
+          onPointerCancel={() => drive.setHoldWind(false)}
+          onLostPointerCapture={() => drive.setHoldWind(false)}
+          onClick={e => {
+            if (setting) drive.turnCrown(true, 1);
+            else if (e.detail === 0) drive.turnCrown(false, 1);
+          }}
+        >
+          {setting ? '拨快 5 分' : '上链一圈'}
+        </button>
         <button onClick={() => drive.turnCrown(setting, -1)}>{setting ? '回拨 5 分' : '反转空行'}</button>
       </div>
       <div>

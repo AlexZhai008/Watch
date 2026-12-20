@@ -39,6 +39,18 @@ const cadFinish: Record<string, HorologyMaterialKey> = {
   v3b_ink: 'ink', v3b_enamel: 'enamel', v3b_saddle: 'leather', v3b_wax: 'thread',
 };
 
+// Rotating wheels, pinions, and clutches must not use static Cycles occlusion
+// baked with stationary bridges/neighbors (or overlapping bevel/face AO charts
+// such as manual_41). Live dual-sided shadow maps provide stationary occlusion.
+const DYNAMIC_GEAR_NO_STATIC_AO = new Set([
+  'mainspring_barrel', 'center_wheel', 'third_wheel', 'fourth_transfer_wheel', 'fifth_wheel',
+  'escape_wheel', 'cannon_pinion', 'minute_wheel', 'hour_wheel',
+  'ratchet_wheel', 'crown_wheel', 'winding_wheel', 'winding_idler', 'reverser_wheel',
+  'auto_pinion', 'reduction_48', 'cam_56',
+  'manual_41', 'setting_14', 'setting_53', 'setting_52',
+  'manual_bevel12', 'setting_bevel12', 'sliding_hub',
+]);
+
 interface TourbillonAssemblyProps {
   onInspect: (id: string) => void;
   proceduralFallback: boolean;
@@ -454,6 +466,11 @@ export function TourbillonAssembly({
 
             let aoBoundMaterial: THREE.MeshPhysicalMaterial | null = null;
             if (incomingAoMap) {
+              const isHorizontalAxis = config.nodes[nodeId]?.rotation_axis[0] === 1;
+              const skipStaticAo = chosen.mode === 'phase3' && (
+                DYNAMIC_GEAR_NO_STATIC_AO.has(nodeId) ||
+                (nodeId === 'case_crown' && matKey === 'black_polished_steel')
+              );
               const cloned = materialSet.materials[matKey].clone();
               if (polishedCase) {
                 // XY grain collapses to streaks on upright walls and lug flanks.
@@ -461,13 +478,21 @@ export function TourbillonAssembly({
                 cloned.roughnessMap = null;
                 cloned.roughness = nodeId === 'case_crown' ? .17 : .145;
               }
-              if (!obj.geometry.getAttribute('uv1')) {
-                throw new Error(`Missing baked UV channel on ${semanticName}`);
+              if ((isHorizontalAxis || nodeId === 'keyless_works') &&
+                (matKey === 'satin_brass' || matKey === 'black_polished_steel' || matKey === 'brushed_rhodium')) {
+                // X-axis pinions/clutches/stem and off-center bushings must not
+                // inherit Z-axis planar/linear anisotropy that flashes as they spin.
+                cloned.anisotropy = 0;
               }
-              cloned.aoMap = incomingAoMap.clone();
-              cloned.aoMap.anisotropy = 4;
-              cloned.aoMap.channel = 1;
-              cloned.aoMapIntensity = matKey === 'enamel' ? 0.55 : 0.9;
+              if (!skipStaticAo) {
+                if (!obj.geometry.getAttribute('uv1')) {
+                  throw new Error(`Missing baked UV channel on ${semanticName}`);
+                }
+                cloned.aoMap = incomingAoMap.clone();
+                cloned.aoMap.anisotropy = 4;
+                cloned.aoMap.channel = 1;
+                cloned.aoMapIntensity = matKey === 'enamel' ? 0.55 : 0.9;
+              }
               if (obj.geometry.getAttribute('jewelUV')) {
                 // The jewel seat, concavity and drilled bore are CAD geometry.
                 // Shape the transmitted colour at each stone's individual rim.
@@ -493,10 +518,14 @@ export function TourbillonAssembly({
               // Retain local indirect shadow in the polished screw and jewel sinks.
               if (cloned.metalness > 0.8) {
                 const striped = matKey === 'cotes_de_geneve';
-                const brass = matKey === 'satin_brass' || matKey === 'mass';
+                const radialWheel = !isHorizontalAxis &&
+                  nodeId !== 'keyless_works' && nodeId !== 'bridges' && nodeId !== 'upper_bridge' &&
+                  (matKey === 'satin_brass' || matKey === 'mass' ||
+                    nodeId === 'ratchet_wheel' || nodeId === 'reverser_wheel');
                 const caseWall = polishedCase && nodeId !== 'case_crown';
-                cloned.customProgramCacheKey = () => caseWall ? 'ao-case-wall' :
-                  striped ? 'ao-anglage' : brass ? 'ao-radial' : 'ao-metal';
+                const prefix = skipStaticAo ? 'dyn-' : 'ao-';
+                cloned.customProgramCacheKey = () => prefix + (caseWall ? 'case-wall' :
+                  striped ? 'anglage' : radialWheel ? 'radial' : 'metal');
                 cloned.onBeforeCompile = (shader) => {
                   // Correct reflection parallax for the finite studio, including
                   // the broad flat faces of the bridges and the hour indices.
@@ -514,7 +543,7 @@ export function TourbillonAssembly({
                      directLight.color *= watchShadow[ UNROLLED_LOOP_INDEX ];`);
                   shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <lights_fragment_begin>', 'vec2 watchShadow = vec2(1.);\n' + lights);
-                  if (brass) {
+                  if (radialWheel) {
                     shader.fragmentShader = shader.fragmentShader.replace(
                       '#include <normal_fragment_begin>', `#include <normal_fragment_begin>
                       #ifdef USE_ANISOTROPY
@@ -555,10 +584,10 @@ export function TourbillonAssembly({
                     `${occlusion}
                     #ifdef USE_AOMAP
                       reflectedLight.indirectSpecular *= mix(1.0, ambientOcclusion, 0.82);
-                      float keySide = smoothstep(-.50, .50, (vec4(normal,0.) * viewMatrix).y);
-                      float visibility = mix(watchShadow.y, watchShadow.x, keySide);
-                      reflectedLight.indirectSpecular *= mix(.52, 1., visibility);
-                    #endif`,
+                    #endif
+                    float keySide = smoothstep(-.50, .50, (vec4(normal,0.) * viewMatrix).y);
+                    float visibility = mix(watchShadow.y, watchShadow.x, keySide);
+                    reflectedLight.indirectSpecular *= mix(.52, 1., visibility);`,
                   );
                 };
               }

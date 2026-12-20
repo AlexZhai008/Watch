@@ -152,7 +152,7 @@ function KinematicsClockDriver({
     previous.current.copy(q);
     transmission.gravity(gravity.x, -gravity.z, twist);
     kinematicsRef.current = transmission.step(
-      delta, isPlaying ? speed : 0, setting, config, syncRealTime ? new Date() : undefined,
+      Math.min(delta, 0.05), isPlaying ? speed : 0, setting, config, syncRealTime ? new Date() : undefined,
     );
   }, -1);
 
