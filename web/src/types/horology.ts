@@ -2,7 +2,7 @@ export type EscapementPhase = 'LOCK' | 'UNLOCK' | 'IMPULSE' | 'DROP';
 
 export type StudioTheme = 'dark' | 'light';
 
-export type PlaybackSpeed = 1 | 0.1 | 0.02;
+export type PlaybackSpeed = 1 | 0.1 | 0.02 | 10 | 60 | 600;
 
 export type CameraPresetId = 'overall' | 'clasp' | 'dial' | 'caseback' | 'profile' | 'movement' | 'macro' | 'escapement' | 'reset';
 
@@ -110,6 +110,8 @@ export interface KinematicsConfig {
 }
 
 export interface KinematicsState {
+  drive?: { angles: Record<string, number>; rpm: Record<string, number>; reserve: number;
+    pull: number; shifts: Record<string, number>; release: number; compression: number; twist: number };
   simTimeSec: number;
   beatCount: number;
   balanceAngleRad: number;

@@ -37,13 +37,13 @@ export const DEFAULT_GEAR_RATIOS: Record<string, number> = {
   tourbillon_cage: 1.0,
   escape_wheel: 10.0,
   escape_pinion: 10.0,
-  fifth_wheel: -6.0, // CCW 6.000 rpm (Z_5w=20 meshes Z_cage=120)
-  fourth_transfer_wheel: 1.0, // CW 1.000 rpm (Z_4w=60 meshes Z_5p=10)
+  fifth_wheel: -120 / 44,
+  fourth_transfer_wheel: 1.0, // 60 teeth driving the 22-leaf pinion
   third_wheel: -1 / 7.5, // CCW 8 rev/hr (Z_3=75 meshes Z_4p=10)
   center_wheel: 1 / 60, // CW 1 rev/hr (Z_2=80 meshes Z_3p=10, exact 60:1)
   mainspring_barrel: -1 / 480, // CCW 1 rev/8 hr (Z_1=96 meshes Z_2p=12, 80h PR)
   barrel: -1 / 480,
-  ratchet_wheel: -1 / 480,
+  ratchet_wheel: 0,
   cannon_pinion: 1 / 60, // CW 1 rev/hr
   minute_hand: 1 / 60, // CW 1 rev/hr
   minute_wheel: -1 / 180, // CCW 1/3 rev/hr (Z_cp=12 -> Z_mw=36)
@@ -259,7 +259,7 @@ export function resolveLayerGroup(nodeId: string, rawLayer?: string): LayerGroup
   const l = (rawLayer ?? '').toLowerCase();
 
   if (
-    n === 'strap' ||
+    n.startsWith('strap') ||
     n.startsWith('case_') ||
     n.startsWith('crystal_') ||
     n.includes('sapphire') ||
@@ -337,6 +337,7 @@ export function solveCalibre2160(
   config: KinematicsConfig = DEFAULT_CALIBRE_2160_CONFIG,
   peripheralRotorRad = 0,
   peripheralRotorVelRadPerSec = 0,
+  dialOffsetSec = 0,
 ): KinematicsState {
   const {
     frequency_hz: f,
@@ -398,13 +399,6 @@ export function solveCalibre2160(
   }
 
   const escapeCurve = smootherstep((p - tUnlockEnd) / (tDropEnd - tUnlockEnd));
-  const continuousSteps = k + escapeCurve;
-
-  // Exact Willis planetary lockstep (cage CW = -Z, escape local = +10 * cage)
-  const cageAngleDeg = cageDir * continuousSteps * cageStepDeg;
-  const escapeWheelRelDeg = cageDir * continuousSteps * escapeStepDeg;
-  const cageAngleRad = cageAngleDeg * DEG2RAD;
-  const escapeWheelRelRad = escapeWheelRelDeg * DEG2RAD;
 
   // Exact opposite-sign nose-to-nose Swiss lever pin-slot tracking
   const halfPalletLiftRad = palletLiftDeg * 0.5 * DEG2RAD;
@@ -421,6 +415,22 @@ export function solveCalibre2160(
     palletAngleRad = Math.max(-halfPalletLiftRad, Math.min(halfPalletLiftRad, rawPalletRad));
   }
   const palletAngleDeg = palletAngleRad * RAD2DEG;
+  let continuousSteps = k + escapeCurve;
+  if (config.nodes.cam_56) {
+    // V4.2 fork sweeps were fitted separately to the entry and exit pallet.
+    const travel = 5.25 - swingDir * palletAngleDeg;
+    const curve = swingDir > 0
+      ? [[0,0],[2,-.25],[5,-.62],[6,-.74],[7.92,-.76],[9.5,10.6],[10.5,12.56]]
+      : [[0,12.56],[6.8,12.56],[7.94,12.56],[9.7,22.87],[10.5,24]];
+    let j = 1;
+    while (j < curve.length - 1 && travel > curve[j][0]) j++;
+    const [x,y] = curve[j-1], [u,v] = curve[j];
+    continuousSteps = k - (swingDir < 0 ? 1 : 0) + (y + (v-y)*clamp01((travel-x)/(u-x)))/12;
+  }
+  const cageAngleDeg = cageDir * continuousSteps * cageStepDeg;
+  const escapeWheelRelDeg = cageDir * continuousSteps * escapeStepDeg;
+  const cageAngleRad = cageAngleDeg * DEG2RAD;
+  const escapeWheelRelRad = escapeWheelRelDeg * DEG2RAD;
 
   // Full Calibre 2160 Going Train & 12:1 Motion Works locked to exact cageAngleRad
   const ratios = config.gear_ratios;
@@ -429,14 +439,16 @@ export function solveCalibre2160(
   const thirdWheelRad = (ratios.third_wheel ?? -1 / 7.5) * cageAngleRad;
   const centerWheelRad = (ratios.center_wheel ?? 1 / 60) * cageAngleRad;
   const mainspringBarrelRad = (ratios.mainspring_barrel ?? -1 / 480) * cageAngleRad;
-  const cannonPinionRad = (ratios.cannon_pinion ?? 1 / 60) * cageAngleRad;
-  const minuteWheelRad = (ratios.minute_wheel ?? -1 / 180) * cageAngleRad;
-  const hourWheelRad = (ratios.hour_wheel ?? 1 / 720) * cageAngleRad;
-  const minuteHandRad = (ratios.minute_hand ?? 1 / 60) * cageAngleRad;
-  const hourHandRad = (ratios.hour_hand ?? 1 / 720) * cageAngleRad;
+  // The friction fit lets the hands move without back-driving the going train.
+  const dialAngle = cageAngleRad - dialOffsetSec * Math.PI / 30;
+  const cannonPinionRad = (ratios.cannon_pinion ?? 1 / 60) * dialAngle;
+  const minuteWheelRad = (ratios.minute_wheel ?? -1 / 180) * dialAngle;
+  const hourWheelRad = (ratios.hour_wheel ?? 1 / 720) * dialAngle;
+  const minuteHandRad = (ratios.minute_hand ?? 1 / 60) * dialAngle;
+  const hourHandRad = (ratios.hour_hand ?? 1 / 720) * dialAngle;
 
   // Clock time readout (hours 1..12, minutes 0..59, small seconds 0..60)
-  const totalSecMod12h = ((simTimeSec % 43200) + 43200) % 43200;
+  const totalSecMod12h = (((simTimeSec + dialOffsetSec) % 43200) + 43200) % 43200;
   const rawHours = Math.floor(totalSecMod12h / 3600);
   const displayHours = rawHours === 0 ? 12 : rawHours;
   const displayMinutes = Math.floor((totalSecMod12h % 3600) / 60);
@@ -488,6 +500,10 @@ export function getNodeRotationRad(
   const nodeSpec = config.nodes[nodeId] ?? config.nodes[n];
   const role = (nodeSpec?.kinematic_role ?? '').toLowerCase();
 
+  if (state.drive?.angles[n] !== undefined) return state.drive.angles[n];
+  if (n === 'cannon_pinion') return state.cannonPinionRad;
+  if (n === 'minute_wheel') return state.minuteWheelRad;
+  if (n === 'hour_wheel') return state.hourWheelRad;
   if (role === 'static' || role === 'hairspring_procedural') return null;
   if (role === 'cage' || n === 'tourbillon_cage') return state.cageAngleRad;
   if (role === 'escape_wheel' || n === 'escape_wheel') return state.escapeWheelRelRad;
@@ -841,7 +857,7 @@ export async function loadWatchKinematicsConfig(): Promise<{
   loadedFromAsset: boolean;
   resolvedPhase: 'phase3' | 'phase2' | 'phase1';
 }> {
-  const phase3Json = await fetchJsonIfValid('./assets/phase3/6000t-v3b.json');
+  const phase3Json = await fetchJsonIfValid('./assets/phase3/6000t-v42.json');
   if (phase3Json) {
     return {
       config: normalizeKinematicsJson(phase3Json, 'phase3'),

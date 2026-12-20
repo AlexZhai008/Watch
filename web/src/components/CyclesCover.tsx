@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Box, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import './cycles-cover.css';
+import { prepareRotorTilt } from './useRotorTilt';
 
 const views = [
   ['front', '正面表盘'],
@@ -8,7 +9,7 @@ const views = [
   ['detail', '陀飞轮微距'],
   ['movement', '机芯微距'],
 ];
-const original = (id: string) => './assets/atelier/V3b-' + id + '.png';
+const original = (id: string) => './assets/atelier/V42-' + id + '.png';
 
 export function CyclesCover({ view, onView }: { view: number; onView: (n: number) => void }) {
   const [zoomed, setZoomed] = useState(false);
@@ -43,7 +44,7 @@ export function CyclesCover({ view, onView }: { view: number; onView: (n: number
         <p className="cover-ref">REF. 6000T <i /> CALIBRE 2160</p>
         <h1>Traditionnelle <em>Tourbillon</em></h1>
         <p className="cover-spec">18K 玫瑰金 <span>·</span> 表径 41 毫米</p>
-        <a className="cover-enter" href="#3d">
+        <a className="cover-enter" href="#3d" onClick={prepareRotorTilt}>
           <Box size={19} strokeWidth={1.4} />探索机械结构<span>3D</span>
           <ArrowUpRight size={18} strokeWidth={1.6} />
         </a>

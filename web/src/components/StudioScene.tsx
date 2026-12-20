@@ -12,7 +12,7 @@ import type {
   StudioTheme,
   WatchAssetMode,
 } from '../types/horology';
-import { DEFAULT_SHOWCASE_TIME_SEC, solveCalibre2160 } from '../engine/kinematics';
+import type { Transmission } from '../engine/transmission';
 import { TourbillonAssembly } from './TourbillonAssembly';
 import { WatchOptics } from './WatchOptics';
 
@@ -33,7 +33,7 @@ function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<
   if (isFullWatchMode(mode)) {
     return {
       overall: { position: [28, 650, 48], target: [0, -5, 7] },
-      clasp: { position: [14, 58, -88], target: [0, -11, -108] },
+      clasp: { position: [40, 67, -99], target: [0, -6, -116] },
       dial: {
         position: [0, 118, 26],
         target: [0, 2, 3.1],
@@ -97,13 +97,16 @@ function getCameraPresets(mode: WatchAssetMode, tourbillonCadY: number): Record<
 }
 
 interface StudioSceneProps {
+  onViewChange: (view: CameraPresetId | null) => void;
+  onInspect: (id: string) => void;
   config: KinematicsConfig;
   assetMode: WatchAssetMode;
   theme: StudioTheme;
   isPlaying: boolean;
   speed: PlaybackSpeed;
   syncRealTime: boolean;
-  rotorImpulseNonce: number;
+  transmission: Transmission;
+  setting: boolean;
   explodeAmount: number;
   strap: boolean;
   layerVisibility: LayerVisibility;
@@ -124,60 +127,34 @@ function KinematicsClockDriver({
   isPlaying,
   speed,
   syncRealTime,
-  rotorImpulseNonce,
+  transmission,
+  setting,
   kinematicsRef,
 }: {
   config: KinematicsConfig;
   isPlaying: boolean;
   speed: PlaybackSpeed;
   syncRealTime: boolean;
-  rotorImpulseNonce: number;
+  transmission: Transmission;
+  setting: boolean;
   kinematicsRef: React.MutableRefObject<KinematicsState>;
 }) {
-  const simTimeRef = useRef(DEFAULT_SHOWCASE_TIME_SEC);
-  const wallElapsedRef = useRef(0);
-  const rotorAngleRef = useRef(0);
-  const rotorVelRef = useRef(0);
-  const lastImpulseRef = useRef(rotorImpulseNonce);
-
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
-    if (isPlaying) wallElapsedRef.current += dt;
-
-    // Handle user "拨动自动陀" spin impulse
-    if (rotorImpulseNonce !== lastImpulseRef.current) {
-      lastImpulseRef.current = rotorImpulseNonce;
-      rotorVelRef.current += 15.5;
-    }
-
-    // Damped heavy 22K gold peripheral oscillating weight dynamics (gentle wrist sway + inertia)
-    // V3b already rests at six o’clock.
-    const wristSwayTarget = 0.22 * Math.sin(0.55 * wallElapsedRef.current);
-    const gravityK = 3.6;
-    const bearingDamping = 0.88;
-    const angularAccel =
-      -gravityK * Math.sin(rotorAngleRef.current - wristSwayTarget) -
-      bearingDamping * rotorVelRef.current;
-    rotorVelRef.current += angularAccel * dt;
-    rotorAngleRef.current += rotorVelRef.current * dt;
-
-    if (syncRealTime) {
-      const now = new Date();
-      const hours12 = now.getHours() % 12;
-      const wallSeconds =
-        hours12 * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
-      simTimeRef.current = wallSeconds;
-    } else if (isPlaying) {
-      simTimeRef.current += dt * speed;
-    }
-
-    kinematicsRef.current = solveCalibre2160(
-      simTimeRef.current,
-      config,
-      rotorAngleRef.current,
-      rotorVelRef.current,
+  const gravity = useMemo(() => new THREE.Vector3(), []);
+  const previous = useRef<THREE.Quaternion | null>(null);
+  const rotation = useMemo(() => new THREE.Quaternion(), []);
+  useFrame(({camera}, delta) => {
+    // Camera-local down → scene → watch XY. The glTF root rotates CAD by -90° on X.
+    const q = camera.quaternion;
+    gravity.fromArray(transmission.down).applyQuaternion(q);
+    if (!previous.current) previous.current = q.clone();
+    rotation.copy(previous.current).invert().premultiply(q);
+    const twist = 2 * Math.atan2(rotation.y * (rotation.w < 0 ? -1 : 1), Math.abs(rotation.w));
+    previous.current.copy(q);
+    transmission.gravity(gravity.x, -gravity.z, twist);
+    kinematicsRef.current = transmission.step(
+      delta, isPlaying ? speed : 0, setting, config, syncRealTime ? new Date() : undefined,
     );
-  });
+  }, -1);
 
   return null;
 }
@@ -187,6 +164,7 @@ function KinematicsClockDriver({
  * and yields immediately when the user orbits/zooms manually.
  */
 function CameraRig({
+  onViewChange,
   activePreset,
   assetMode,
   tourbillonCadY,
@@ -194,6 +172,7 @@ function CameraRig({
   activePreset: { id: CameraPresetId; nonce: number } | null;
   assetMode: WatchAssetMode;
   tourbillonCadY: number;
+  onViewChange: StudioSceneProps['onViewChange'];
 }) {
   const { camera, gl, size } = useThree();
   const presets = useMemo(() => getCameraPresets(assetMode, tourbillonCadY), [assetMode, tourbillonCadY]);
@@ -201,9 +180,12 @@ function CameraRig({
   const goal = useRef({ center: new THREE.Vector3(), q: new THREE.Quaternion(), radius: 0 });
   const moving = useRef(false);
   const initialized = useRef(false);
+  const manual = useRef(false);
 
   useLayoutEffect(() => {
     const id = activePreset?.id ?? 'dial';
+    manual.current = false;
+    onViewChange(id === 'reset' ? 'dial' : id);
     const pose = presets[id];
     const g = goal.current;
     g.center.set(...pose.target);
@@ -227,7 +209,7 @@ function CameraRig({
       camera.quaternion.copy(g.q);
       initialized.current = true;
     } else moving.current = true;
-  }, [camera, presets, activePreset, assetMode, size.width, size.height]);
+  }, [camera, presets, activePreset, assetMode, size.width, size.height, onViewChange]);
 
   // Interpolate the orbit, not the chord through the middle of the movement.
   useFrame((_, delta) => {
@@ -242,7 +224,7 @@ function CameraRig({
     camera.position.set(0, 0, THREE.MathUtils.lerp(radius, g.radius, t))
       .applyQuaternion(camera.quaternion).add(pivot);
     moving.current = !done;
-  });
+  }, -2);
 
   useEffect(() => {
     const el = gl.domElement, pivot = center.current;
@@ -253,6 +235,11 @@ function CameraRig({
     const max = isFullWatchMode(assetMode) ? 1000 : 48;
     let mode = 'orbit';
     function apply(dx: number, dy: number, action: string, scale = 1) {
+      if (!dx && !dy && scale === 1) return;
+      if (!manual.current) {
+        manual.current = true;
+        onViewChange(null);
+      }
       moving.current = false;
       const radius = camera.position.distanceTo(pivot);
       const height = Math.max(1, el.clientHeight);
@@ -318,7 +305,7 @@ function CameraRig({
       el.removeEventListener('wheel', wheel);
       window.removeEventListener('blur', clear);
     };
-  }, [camera, gl, assetMode]);
+  }, [camera, gl, assetMode, onViewChange]);
   return null;
 }
 
@@ -413,6 +400,12 @@ function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
             }
             void main() {
               vec3 d = normalize(vec3(dir.x, -dir.z, dir.y));
+              // Side cards span the front/back seam. Their reflection follows
+              // the cylindrical case and wraps around each pair of lugs.
+              vec3 side = vec3(abs(d.x), d.y, d.z);
+              float wrap = 1. - smoothstep(.23, .74, abs(d.z));
+              float strip = panel(side, vec3(58., 6., -4.), vec2(108., 92.), .94);
+              float edge = panel(side, vec3(27., -46., 0.), vec2(69., 14.), .85);
               float rear = smoothstep(.04, .62, -d.z);
               d.xz *= d.z < 0. ? -1. : 1.;
               vec3 light = vec3(.043,.039,.037) + vec3(.12,.115,.11) * smoothstep(.18,.98,d.z);
@@ -428,6 +421,8 @@ function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
               // Feather it out where the gold and polished bevels are already lit.
               float fill = 1. - smoothstep(.12, 1.85, dot(light, vec3(.213,.715,.072)));
               light += rear * fill * vec3(.32,.33,.35);
+              float bounce = .185 + 1.95 * strip + 1.18 * edge;
+              light += wrap * vec3(1., .965, .94) * max(vec3(0.), vec3(bounce) - light);
               gl_FragColor=vec4(gain * light,1.);
             }`}
         />
@@ -437,13 +432,16 @@ function HorologyStudioEnvironment({ theme }: { theme: StudioTheme }) {
 }
 
 export function StudioScene({
+  onViewChange,
   config,
   assetMode,
   theme,
   isPlaying,
   speed,
   syncRealTime,
-  rotorImpulseNonce,
+  transmission,
+  setting,
+  onInspect,
   explodeAmount,
   strap,
   layerVisibility,
@@ -537,11 +535,13 @@ export function StudioScene({
         isPlaying={isPlaying}
         speed={speed}
         syncRealTime={syncRealTime}
-        rotorImpulseNonce={rotorImpulseNonce}
+        transmission={transmission}
+        setting={setting}
         kinematicsRef={kinematicsRef}
       />
 
       <TourbillonAssembly
+        onInspect={onInspect}
         proceduralFallback={assetMode === 'procedural'}
         config={config}
         kinematicsRef={kinematicsRef}
@@ -572,6 +572,7 @@ export function StudioScene({
       />}
 
       <CameraRig
+        onViewChange={onViewChange}
         activePreset={activePreset}
         assetMode={assetMode}
         tourbillonCadY={config.tourbillon_center_mm[1]}

@@ -174,28 +174,6 @@ body,
   opacity: 0.45;
 }
 
-.asset-pill {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--glass-border);
-  letter-spacing: 0.02em;
-}
-
-.asset-pill.is-cad {
-  color: var(--cad-badge-text);
-  border-color: var(--cad-badge-border);
-  background: var(--cad-badge-bg);
-  font-weight: 600;
-}
-
-.asset-pill.is-preview {
-  color: var(--accent-active-text);
-  border-color: var(--accent-active-border);
-  background: var(--accent-active-bg);
-}
-
 /* Live Telemetry HUD (Top-Right) */
 .telemetry-panel {
   position: fixed;
@@ -818,16 +796,17 @@ body,
   .watch-modes .quick-chip { padding: 5px 9px; font-size: 12px; }
 }
 
-.atelier { padding: 0; width: min(94vw, 80dvh, 960px); border: 1px solid #826c55;
-  border-radius: 16px; background: #191817; color: #faeee1; }
-.atelier::backdrop { background: #0a0908cc; }
-.atelier header, .atelier nav { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; }
-.atelier header { font: 13px Georgia, serif; letter-spacing: .13em; }
-.atelier a { color: #edc99c; font-size: 13px; letter-spacing: 0; }
-.atelier img { width: 100%; aspect-ratio: 1; display: block; }
-.atelier button { background: transparent; border: 0; color: inherit; cursor: pointer; padding: 7px; border-radius: 6px; }
-.atelier button[aria-pressed=true] { color: #251d13; background: #edc99c; }
-.atelier button:hover { box-shadow: inset 0 0 0 1px #edc99c; }
 @media(max-width: 1250px){.watch-modes .quick-chip { padding: 5px 7px; font-size: 12px; }}
 @media(max-width: 500px){.watch-modes { max-width: 97vw; gap: 1px; }
 .watch-modes .quick-chip { padding-inline: 4px; font-size: clamp(10px,3vw,12px); }}
+
+.atelier { padding: 0; width: min(94vw, 80dvh, 960px); border: 1px solid #826c55;
+  border-radius: 16px; background: #191817; color: #faeee1; }
+.atelier::backdrop { background: #0a0908cc; }
+.atelier header, .atelier nav { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; }
+.atelier header { font: 13px Georgia, serif; letter-spacing: .13em; }
+.atelier a { color: #edc99c; font-size: 13px; letter-spacing: 0; }
+.atelier img { width: 100%; aspect-ratio: 1; display: block; }
+.atelier button { background: transparent; border: 0; color: inherit; cursor: pointer; padding: 7px; border-radius: 6px; }
+.atelier button[aria-pressed=true] { color: #251d13; background: #edc99c; }
+.atelier button:hover { box-shadow: inset 0 0 0 1px #edc99c; }

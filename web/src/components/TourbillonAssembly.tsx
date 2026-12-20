@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal, useFrame } from '@react-three/fiber';
+import { parts } from '../engine/transmission';
+import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type {
@@ -39,6 +40,7 @@ const cadFinish: Record<string, HorologyMaterialKey> = {
 };
 
 interface TourbillonAssemblyProps {
+  onInspect: (id: string) => void;
   proceduralFallback: boolean;
   config: KinematicsConfig;
   kinematicsRef: React.MutableRefObject<KinematicsState>;
@@ -76,12 +78,70 @@ function alignBezelNormals(geometry: THREE.BufferGeometry) {
   normal.needsUpdate = true;
 }
 
+// Restore the analytic normals on the cylindrical lands only. Long, narrow
+// triangles inherit slightly tilted normals from the adjoining edge fillets.
+// The CAD dimensions below are in the local millimetre coordinates of V4.2.
+function polishCaseNormals(geometry: THREE.BufferGeometry, part: string) {
+  if (part === 'case_bezel') return alignBezelNormals(geometry);
+  const p = geometry.getAttribute('position'), n = geometry.getAttribute('normal');
+  if (!n) return;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (part === 'case_crown') {
+      // Retain the bevels around the cross, the teeth and the crown neck.
+      if (n.getX(i) > .99 && (Math.abs(x - 22.66) < .001 || Math.abs(x - 22.9) < .001)) {
+        n.setXYZ(i, 1, 0, 0);
+      }
+      continue;
+    }
+    if (Math.abs(n.getZ(i)) > .06) continue;
+    const r = Math.sqrt(x*x + y*y);
+    if (part === 'case_midcase') {
+      if (Math.abs(y) > 15.9 && Math.abs(x) > 10.45 && Math.abs(x) < 14.15) continue;
+      const radius = z < -.13 ? 20.3 : z > 4.53 ? 20.5 : 20.1;
+      if (Math.abs(r - radius) > .0005) continue;
+    } else {
+      // Leave all 202 flutes and their shoulders unchanged.
+      if (Math.abs(r - 20.3) > .0005 || (z >= -1.806 && z <= -1.144)) continue;
+    }
+    if (x*n.getX(i) + y*n.getY(i) > .997*r) n.setXYZ(i, x/r, y/r, 0);
+  }
+  n.needsUpdate = true;
+}
+
 interface BoundMeshRecord {
+  flex?: (angle: number) => void;
   nodeId: string;
   mesh: THREE.Mesh;
   materialKey: HorologyMaterialKey;
   layerGroup: LayerGroupKey;
   aoBoundMaterial: THREE.MeshPhysicalMaterial | null;
+}
+
+// Deform the STEP spring itself. Vertices on the same ribbon section share
+// one turn index so the strip thickness is retained at high wind.
+function elasticRibbon(geo: THREE.BufferGeometry, barrel: boolean) {
+  const p=geo.getAttribute('position'), n=geo.getAttribute('normal');
+  const rest=Float32Array.from(p.array), norm=Float32Array.from(n.array);
+  const weight=new Float32Array(p.count);
+  for (let i=0;i<p.count;i++) {
+    const x=p.getX(i),y=p.getY(i),r=Math.hypot(x,y);
+    const phase=(1-Math.atan2(y,x)/(2*Math.PI))%1;
+    const section=Math.round((r-.94)*25/4.48-phase)+phase;
+    weight[i]=THREE.MathUtils.clamp(barrel ? (r>5.445 ? 0 : r<.96 ? 1 : 1-section/25)
+      : (2.29-r)/1.74*THREE.MathUtils.clamp((3.13-p.getZ(i))/.05,0,1),0,1);
+  }
+  let last=NaN;
+  return (angle:number) => {
+    if (Math.abs(angle-last)<.00001) return;
+    last=angle;
+    for (let i=0;i<p.count;i++) {
+      const a=angle*weight[i], c=Math.cos(a), s=Math.sin(a), j=3*i;
+      p.setXY(i,rest[j]*c-rest[j+1]*s,rest[j]*s+rest[j+1]*c);
+      n.setXY(i,norm[j]*c-norm[j+1]*s,norm[j]*s+norm[j+1]*c);
+    }
+    p.needsUpdate=n.needsUpdate=true;
+  };
 }
 
 interface LoadedWatchScene {
@@ -130,6 +190,7 @@ function defaultExplodeForNode(id: string, group: LayerGroupKey): Vec3Tuple {
 }
 
 export function TourbillonAssembly({
+  onInspect,
   proceduralFallback,
   config,
   kinematicsRef,
@@ -143,6 +204,43 @@ export function TourbillonAssembly({
 }: TourbillonAssemblyProps) {
   const materialSet = useMemo(() => createHorologyMaterialSet(), []);
   const [loadedScene, setLoadedScene] = useState<LoadedWatchScene | null>(null);
+
+  const { camera, gl } = useThree();
+  useEffect(() => {
+    if (!loadedScene) return;
+    const canvas = gl.domElement;
+    const ray = new THREE.Raycaster();
+    const selectable = new Map<THREE.Object3D, string>();
+    for (const { mesh, nodeId } of loadedScene.boundMeshes) {
+      const id = nodeId === 'winding_stem' ? 'case_crown' : nodeId;
+      if (parts[id]) selectable.set(mesh, id);
+    }
+    let down: PointerEvent | undefined;
+    const press = (e: PointerEvent) => { down = e.isPrimary && !e.button ? e : undefined; };
+    const release = (e: PointerEvent) => {
+      if (!down || e.pointerId !== down.pointerId ||
+          Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 5) return;
+      down = undefined;
+      const box = canvas.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(
+        (e.clientX - box.left) * 2 / box.width - 1,
+        1 - (e.clientY - box.top) * 2 / box.height,
+      ), camera);
+      // Raycast only on a tap. Opaque dial and bridges occlude the train.
+      const candidates = loadedScene.boundMeshes.filter(r => r.mesh.visible &&
+        r.materialKey !== 'sapphire_crystal' &&
+        (selectable.has(r.mesh) || (!transparentWatch && !xrayMode && !r.nodeId.startsWith('strap'))));
+      const hit = ray.intersectObjects(candidates.map(r => r.mesh), false)[0];
+      const id = hit && selectable.get(hit.object);
+      if (id) onInspect(id);
+    };
+    canvas.addEventListener('pointerdown', press);
+    canvas.addEventListener('pointerup', release);
+    return () => {
+      canvas.removeEventListener('pointerdown', press);
+      canvas.removeEventListener('pointerup', release);
+    };
+  }, [camera, gl, loadedScene, onInspect, transparentWatch, xrayMode]);
 
   // Refs for root vertical re-centering + live breathing hairspring explode
   const stageRootRef = useRef<THREE.Group>(null);
@@ -176,16 +274,16 @@ export function TourbillonAssembly({
     };
   }, [loadedScene]);
 
-  // Load the complete V3b assembly first, falling back to Phase 2 -> Phase 1 -> procedural
+  // Load the V4.2 assembly first.
   useEffect(() => {
     let cancelled = false;
 
     async function loadWatchGlb() {
       const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
         {
-          url: './assets/phase3/original/6000t.gltf',
+          url: './assets/phase3/v42/6000t.gltf',
           mode: 'phase3',
-          label: 'Ref. 6000T · V3b',
+          label: 'Ref. 6000T · V4.2',
         },
         {
           url: './assets/phase2/vc6000t_full.glb?rev=rear-2',
@@ -258,7 +356,7 @@ export function TourbillonAssembly({
             if (!obj.name || rootNames.has(obj.name.toLowerCase())) return;
 
             // Hide static CAD hairspring solids (replaced by live breathing procedural Hairspring)
-            if (isHairspringName(obj.name)) {
+            if (!config.nodes.cam_56 && isHairspringName(obj.name)) {
               obj.visible = false;
               return;
             }
@@ -301,7 +399,7 @@ export function TourbillonAssembly({
                 basePosition: obj.position.clone(),
                 baseRotationZ: obj.rotation.z,
                 explodeVector: explodeVec,
-                rotateEnabled: testRot !== null,
+                rotateEnabled: testRot !== null || spec?.kinematic_role === 'gear',
               });
             }
           });
@@ -313,7 +411,7 @@ export function TourbillonAssembly({
             // Skip meshes inside hidden static hairspring subtrees
             let anc: THREE.Object3D | null = obj;
             while (anc) {
-              if (isHairspringName(anc.name)) {
+              if (!config.nodes.cam_56 && isHairspringName(anc.name)) {
                 obj.visible = false;
                 return;
               }
@@ -347,14 +445,22 @@ export function TourbillonAssembly({
               geo.setAttribute('uv1', geo.getAttribute('uv'));
               geo.deleteAttribute('uv');
             }
-            // All surfaces except the rotational bezel retain Blender split normals.
+            const polishedCase = chosen.mode === 'phase3' && matKey === 'pink_gold_5n_polished' &&
+              ['case_midcase', 'case_bezel', 'case_caseback', 'case_crown'].includes(nodeId);
             if (obj.geometry instanceof THREE.BufferGeometry) {
+              if (polishedCase) polishCaseNormals(obj.geometry, nodeId);
               ensurePlanarHorologyUVs(obj.geometry, matKey, config.geometry.dial_diameter_mm);
             }
 
             let aoBoundMaterial: THREE.MeshPhysicalMaterial | null = null;
             if (incomingAoMap) {
               const cloned = materialSet.materials[matKey].clone();
+              if (polishedCase) {
+                // XY grain collapses to streaks on upright walls and lug flanks.
+                // Use a uniform mirror polish here. The AO mask is handled below.
+                cloned.roughnessMap = null;
+                cloned.roughness = nodeId === 'case_crown' ? .17 : .145;
+              }
               if (!obj.geometry.getAttribute('uv1')) {
                 throw new Error(`Missing baked UV channel on ${semanticName}`);
               }
@@ -388,7 +494,9 @@ export function TourbillonAssembly({
               if (cloned.metalness > 0.8) {
                 const striped = matKey === 'cotes_de_geneve';
                 const brass = matKey === 'satin_brass' || matKey === 'mass';
-                cloned.customProgramCacheKey = () => striped ? 'ao-anglage' : brass ? 'ao-radial' : 'ao-metal';
+                const caseWall = polishedCase && nodeId !== 'case_crown';
+                cloned.customProgramCacheKey = () => caseWall ? 'ao-case-wall' :
+                  striped ? 'ao-anglage' : brass ? 'ao-radial' : 'ao-metal';
                 cloned.onBeforeCompile = (shader) => {
                   // Correct reflection parallax for the finite studio, including
                   // the broad flat faces of the bridges and the hour indices.
@@ -428,9 +536,23 @@ export function TourbillonAssembly({
                       '#include <roughnessmap_fragment>\n roughnessFactor = mix(.105, roughnessFactor, vBridgeLand);',
                     );
                   }
+                  // The case AO atlas has separate XY projections for +/- Z.
+                  // Near-vertical triangles collapse onto a line and may flip
+                  // between charts. Use live shadows there, retain AO on faces.
+                  if (caseWall) {
+                    const varying = 'varying float vCaseAO;\n';
+                    shader.vertexShader = varying + shader.vertexShader.replace(
+                      '#include <beginnormal_vertex>',
+                      '#include <beginnormal_vertex>\n vCaseAO = smoothstep(.18, .72, abs(normal.z));',
+                    );
+                    shader.fragmentShader = varying + shader.fragmentShader;
+                  }
+                  const occlusion = caseWall ? THREE.ShaderChunk.aomap_fragment.replace(
+                    'aoMapIntensity', '(aoMapIntensity * vCaseAO)',
+                  ) : '#include <aomap_fragment>';
                   shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <aomap_fragment>',
-                    `#include <aomap_fragment>
+                    `${occlusion}
                     #ifdef USE_AOMAP
                       reflectedLight.indirectSpecular *= mix(1.0, ambientOcclusion, 0.82);
                       float keySide = smoothstep(-.50, .50, (vec4(normal,0.) * viewMatrix).y);
@@ -452,6 +574,8 @@ export function TourbillonAssembly({
             obj.renderOrder = isCrystal ? 12 : 0;
 
             boundMeshes.push({
+              flex: nodeId === 'barrel_spring' || nodeId === 'hairspring'
+                ? elasticRibbon(obj.geometry, nodeId === 'barrel_spring') : undefined,
               nodeId,
               mesh: obj,
               materialKey: matKey,
@@ -515,7 +639,7 @@ export function TourbillonAssembly({
       const shell = transparentWatch && !xrayMode &&
         (rec.layerGroup === 'case_crystal' || rec.layerGroup === 'dial_hands');
       rec.mesh.visible = layerVisibility[rec.layerGroup] &&
-        (rec.nodeId !== "strap" || (strap && !transparentWatch)) &&
+        (!rec.nodeId.startsWith('strap') || (strap && !transparentWatch)) &&
         !((trainOnly || transparentWatch) && rec.nodeId === 'upper_bridge');
       const crystal = rec.materialKey === 'sapphire_crystal';
       rec.mesh.castShadow = rec.mesh.receiveShadow = !crystal && !shell;
@@ -583,22 +707,37 @@ export function TourbillonAssembly({
     }
 
     if (loadedScene) {
+      if (state.drive) for (const rec of loadedScene.boundMeshes) {
+        if (rec.flex && rec.mesh.visible) rec.flex(rec.nodeId === 'hairspring'
+          ? state.drive.angles.balance_wheel : state.drive.twist);
+      }
       for (const node of loadedScene.boundNodes) {
-        // 1. Apply exact local Z rotation around the CAD part's own pivot axis
+        const horizontal = config.nodes[node.id]?.rotation_axis[0] === 1;
         if (node.rotateEnabled) {
           const rotRad = getNodeRotationRad(node.id, state, config);
           if (rotRad !== null) {
-            node.object.rotation.z = node.baseRotationZ + rotRad;
+            if (horizontal) node.object.rotation.x = rotRad;
+            else node.object.rotation.z = node.baseRotationZ + rotRad;
           }
         }
 
         // 2. Apply smooth exploded offset along CAD explode_vector_mm
         const [ex, ey, ez] = node.explodeVector;
         node.object.position.set(
-          node.basePosition.x + ex * e,
+          node.basePosition.x + ex * e + (state.drive?.shifts[node.id] ?? 0),
           node.basePosition.y + ey * e,
           node.basePosition.z + ez * e,
         );
+        const drive = state.drive;
+        if (!drive) continue;
+        if (node.id === 'clutch_spring') {
+          node.object.scale.x = 1 - drive.release / .224;
+          node.object.position.x += 12.398 * (1-node.object.scale.x);
+        } else if (node.id === 'detent_tip') {
+          node.object.position.z += Math.min(.034,drive.pull*1.3,(.8-drive.pull)*1.3);
+        } else if (node.id.endsWith('_coil')) {
+          node.object.scale.x = 1 - 2.5*drive.compression/18.2;
+        }
       }
 
       if (hairspringPortalGroupRef.current) {
@@ -650,7 +789,7 @@ export function TourbillonAssembly({
         </group>
 
         {/* Mount live breathing Breguet-overcoil Hairspring directly inside tourbillon_cage */}
-        {loadedScene.cageAnchor &&
+        {loadedScene.cageAnchor && !config.nodes.cam_56 &&
           createPortal(
             <group ref={hairspringPortalGroupRef} name="hairspring_live_portal">
               <Hairspring

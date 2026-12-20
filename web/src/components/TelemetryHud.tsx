@@ -1,9 +1,8 @@
-import type { AssetStatus, EscapementPhase, KinematicsConfig, KinematicsState } from '../types/horology';
+import type { EscapementPhase, KinematicsConfig, KinematicsState } from '../types/horology';
 
 interface TelemetryHudProps {
   config: KinematicsConfig;
   telemetry: KinematicsState;
-  assetStatus: AssetStatus;
   syncRealTime: boolean;
 }
 
@@ -18,7 +17,7 @@ function pad2(n: number): string {
   return String(Math.floor(n)).padStart(2, '0');
 }
 
-export function TelemetryHud({ config, telemetry, assetStatus, syncRealTime }: TelemetryHudProps) {
+export function TelemetryHud({ config, telemetry, syncRealTime }: TelemetryHudProps) {
   const amp = config.physics.balance_amplitude_deg;
   const balancePct = Math.max(0, Math.min(100, ((telemetry.balanceAngleDeg + amp) / (2 * amp)) * 100));
   const cageDegNorm = (((-telemetry.cageAngleDeg) % 360) + 360) % 360;
@@ -27,15 +26,6 @@ export function TelemetryHud({ config, telemetry, assetStatus, syncRealTime }: T
   const timeStr = `${pad2(telemetry.displayHours)}:${pad2(telemetry.displayMinutes)}:${pad2(
     Math.floor(telemetry.smallSeconds),
   )}`;
-
-  const badgeText =
-    assetStatus.mode === 'loading' ? 'Cal. 2160' : assetStatus.mode === 'phase3'
-      ? 'Ref. 6000T · V3b'
-      : assetStatus.mode === 'phase2'
-        ? 'Ref. 6000T Full GLB'
-        : assetStatus.mode === 'phase1'
-          ? 'Phase 1 CAD GLB'
-          : 'Procedural MVP';
 
   return (
     <>
@@ -50,9 +40,6 @@ export function TelemetryHud({ config, telemetry, assetStatus, syncRealTime }: T
           <span>Ref. 6000T / {config.calibre}</span>
           <span className="meta-dot">·</span>
           <span>Ø41.0 × 10.4 mm (1:1)</span>
-          <span className={`asset-pill ${assetStatus.glbLoaded ? 'is-cad' : 'is-preview'}`}>
-            {badgeText}
-          </span>
         </div>
       </header>
 
@@ -69,11 +56,11 @@ export function TelemetryHud({ config, telemetry, assetStatus, syncRealTime }: T
           {/* Watch Time & Going Train Lockstep */}
           <div className="metric-card">
             <div className="metric-label">
-              表盘走时 Display Time {syncRealTime ? '· 实时同步' : '· 10:10 展陈基准'}
+              表盘走时 Display Time {syncRealTime ? '· 实时同步' : '· 模拟'}
             </div>
             <div className="metric-value mono">
               {timeStr}
-              <span className="metric-unit"> · 80h PR</span>
+              <span className="metric-unit"> · {((telemetry.drive?.reserve ?? 144000) / 3600).toFixed(1)}h</span>
             </div>
           </div>
 

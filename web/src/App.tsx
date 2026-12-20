@@ -12,10 +12,11 @@ import type {
 } from './types/horology';
 import {
   DEFAULT_CALIBRE_2160_CONFIG,
-  DEFAULT_SHOWCASE_TIME_SEC,
   loadWatchKinematicsConfig,
   solveCalibre2160,
 } from './engine/kinematics';
+import { Transmission } from './engine/transmission';
+import { DrivePanel } from './components/DrivePanel';
 import { StudioScene } from './components/StudioScene';
 import { TelemetryHud } from './components/TelemetryHud';
 import { ControlDeck } from './components/ControlDeck';
@@ -47,6 +48,14 @@ const TOURBILLON_ONLY_LAYERS: LayerVisibility = {
   tourbillon: true,
 };
 
+const layerPresets: Record<LayerPreset, LayerVisibility> = {
+  full: FULL_WATCH_LAYERS,
+  movement: NAKED_MOVEMENT_LAYERS,
+  tourbillon: TOURBILLON_ONLY_LAYERS,
+  train: { ...TOURBILLON_ONLY_LAYERS, gear_train: true },
+  transparent: { ...FULL_WATCH_LAYERS, peripheral_rotor: false, plates_bridges: false },
+};
+
 export function App() {
   const [config, setConfig] = useState<KinematicsConfig>(DEFAULT_CALIBRE_2160_CONFIG);
   const [kinematicsLoaded, setKinematicsLoaded] = useState<boolean | null>(null);
@@ -55,12 +64,18 @@ export function App() {
   const [theme, setTheme] = useState<StudioTheme>('dark');
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
-  const [syncRealTime, setSyncRealTime] = useState(false);
-  const [rotorImpulseNonce, setRotorImpulseNonce] = useState(0);
+  const [syncRealTime, setSyncRealTime] = useState(true);
+  const [transmission] = useState(() => new Transmission());
+  const [setting, setSetting] = useState(false);
+  const [selected, setSelected] = useState('');
   const [explodeAmount, setExplodeAmount] = useState(0);
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(FULL_WATCH_LAYERS);
   const [transparentWatch, setTransparentWatch] = useState(false);
   const [xrayMode, setXrayMode] = useState(false);
+  const [cameraView, setCameraView] = useState<CameraPresetId | null>('dial');
+  const activeLayers = xrayMode ? undefined : (Object.keys(layerPresets) as LayerPreset[]).find(id =>
+    (id === 'transparent') === transparentWatch &&
+    (Object.keys(layerVisibility) as LayerGroupKey[]).every(key => layerPresets[id][key] === layerVisibility[key]));
   const [activePreset, setActivePreset] = useState<{ id: CameraPresetId; nonce: number } | null>(
     null,
   );
@@ -73,13 +88,13 @@ export function App() {
     meshCount: 0,
   });
 
-  // High-frequency kinematics state stored in ref for 60fps Three.js loop
-  const kinematicsRef = useRef<KinematicsState>(
-    solveCalibre2160(DEFAULT_SHOWCASE_TIME_SEC, DEFAULT_CALIBRE_2160_CONFIG),
-  );
-
-  // Throttled snapshot for React HUD (~24 Hz)
-  const [hudTelemetry, setHudTelemetry] = useState<KinematicsState>(kinematicsRef.current);
+  // Show local time even while the 3D assets are loading.
+  const [hudTelemetry, setHudTelemetry] = useState<KinematicsState>(() => {
+    const now = new Date();
+    const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
+    return solveCalibre2160(seconds, config);
+  });
+  const kinematicsRef = useRef(hudTelemetry);
 
   useEffect(() => {
     let mounted = true;
@@ -112,6 +127,7 @@ export function App() {
   }, []);
 
   const handleToggleSyncRealTime = useCallback(() => {
+    setSetting(false);
     setSyncRealTime((prev) => {
       const next = !prev;
       if (next) {
@@ -132,12 +148,7 @@ export function App() {
   const handleApplyLayerPreset = useCallback((preset: LayerPreset) => {
     setTransparentWatch(preset === 'transparent');
     setXrayMode(false);
-    if (preset === 'transparent') {
-      setLayerVisibility({ ...FULL_WATCH_LAYERS, peripheral_rotor: false, plates_bridges: false });
-    } else if (preset === 'full') setLayerVisibility(FULL_WATCH_LAYERS);
-    else if (preset === 'movement') setLayerVisibility(NAKED_MOVEMENT_LAYERS);
-    else if (preset === 'train') setLayerVisibility({ ...TOURBILLON_ONLY_LAYERS, gear_train: true });
-    else setLayerVisibility(TOURBILLON_ONLY_LAYERS);
+    setLayerVisibility(layerPresets[preset]);
   }, []);
 
   const handleSelectCamera = useCallback((id: CameraPresetId) => {
@@ -149,8 +160,8 @@ export function App() {
   }, []);
 
   const handleSpinRotor = useCallback(() => {
-    setRotorImpulseNonce((n) => n + 1);
-  }, []);
+    transmission.spin(1);
+  }, [transmission]);
 
   return (
     <main className={`studio-shell theme-${theme}`} data-theme={theme}>
@@ -163,12 +174,15 @@ export function App() {
           isPlaying={isPlaying}
           speed={speed}
           syncRealTime={syncRealTime}
-          rotorImpulseNonce={rotorImpulseNonce}
+          transmission={transmission}
+          setting={setting}
+          onInspect={setSelected}
           explodeAmount={explodeAmount}
           layerVisibility={layerVisibility}
           transparentWatch={transparentWatch}
           xrayMode={xrayMode}
           activePreset={activePreset}
+          onViewChange={setCameraView}
           kinematicsRef={kinematicsRef}
           onAssetStatusChange={setAssetStatus}
           kinematicsLoadedFromAsset={kinematicsLoaded}
@@ -184,11 +198,23 @@ export function App() {
       <TelemetryHud
         config={config}
         telemetry={hudTelemetry}
-        assetStatus={assetStatus}
         syncRealTime={syncRealTime}
       />
 
+      {assetStatus.mode === 'phase3' && <DrivePanel
+        showClasp={() => {setStrap(true); handleApplyLayerPreset('full'); handleSelectCamera('clasp');}}
+        selected={selected} select={setSelected} drive={transmission} state={hudTelemetry}
+        setting={setting} setSetting={value => { setSetting(value); setSyncRealTime(false); }}
+        showTrain={rotor => {
+          handleApplyLayerPreset('train');
+          if (rotor) setLayerVisibility({ ...TOURBILLON_ONLY_LAYERS, gear_train: true, peripheral_rotor: true });
+          handleSelectCamera('movement');
+        }}
+        speed={speed}
+      />}
       <ControlDeck
+        cameraView={cameraView}
+        activeLayers={activeLayers}
         strap={strap}
         onStrap={setStrap}
         theme={theme}

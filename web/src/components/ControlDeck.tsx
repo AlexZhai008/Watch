@@ -24,6 +24,8 @@ import type {
 } from '../types/horology';
 
 interface ControlDeckProps {
+  cameraView: CameraPresetId | null;
+  activeLayers: LayerPreset | undefined;
   strap: boolean;
   onStrap: (show: boolean) => void;
   theme: StudioTheme;
@@ -47,7 +49,10 @@ interface ControlDeckProps {
 }
 
 const SPEED_OPTIONS: Array<{ value: PlaybackSpeed; label: string; sub: string }> = [
-  { value: 1, label: '1.0x', sub: '实时' },
+  { value: 1, label: '1×', sub: '实时' },
+  { value: 10, label: '10×', sub: '轮系' },
+  { value: 60, label: '60×', sub: '分针' },
+  { value: 600, label: '600×', sub: '慢轮' },
   { value: 0.1, label: '0.1x', sub: '慢放' },
   { value: 0.02, label: '0.02x', sub: '逐拍微距' },
 ];
@@ -57,7 +62,6 @@ const CAMERA_BUTTONS: Array<{ id: CameraPresetId; label: string }> = [
   { id: 'caseback', label: '背透机芯' },
   { id: 'profile', label: '表冠侧面' },
   { id: 'macro', label: '陀飞轮微距' },
-  { id: 'escapement', label: '擒纵侧面' },
 ];
 
 const LAYER_ITEMS: Array<{ key: LayerGroupKey; label: string; swatch: string }> = [
@@ -70,6 +74,8 @@ const LAYER_ITEMS: Array<{ key: LayerGroupKey; label: string; swatch: string }> 
 ];
 
 export function ControlDeck({
+  cameraView,
+  activeLayers,
   strap,
   onStrap,
   theme,
@@ -94,7 +100,7 @@ export function ControlDeck({
   const gallery = useRef<HTMLDialogElement>(null);
   const [shot, setShot] = useState(0);
   const shots = [['front','正面'], ['back','背透'], ['detail','陀飞轮'], ['movement','机芯'], ['clasp','折叠扣']];
-  const imageUrl = './assets/atelier/V3b-' + shots[shot][0] + '.png';
+  const imageUrl = './assets/atelier/V42-' + shots[shot][0] + '.png';
   const [layersOpen, setLayersOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
@@ -116,11 +122,7 @@ export function ControlDeck({
     {!layersOpen && (
       <nav className="watch-modes glass-panel" aria-label="腕表显示模式">
         {([['full', '完整腕表'], ['train', '轮系透视'], ['transparent', '透明整表']] as const).map(([id,label]) => {
-          const active = id === 'transparent' ? transparentWatch :
-            id === 'full' ? Object.values(layerVisibility).every(Boolean) && !transparentWatch :
-            layerVisibility.gear_train && layerVisibility.tourbillon && !layerVisibility.case_crystal &&
-              !layerVisibility.dial_hands && !layerVisibility.plates_bridges && !layerVisibility.peripheral_rotor;
-          return <button type="button" key={id} className="quick-chip" aria-pressed={active && !xrayMode}
+          return <button type="button" key={id} className="quick-chip" aria-pressed={activeLayers === id}
             onClick={() => applyPreset(id)}>{label}</button>;
         })}
         <button type="button" className="quick-chip" aria-pressed={strap && layerVisibility.case_crystal && !transparentWatch}
@@ -128,7 +130,7 @@ export function ControlDeck({
             if (!layerVisibility.case_crystal || transparentWatch) { applyPreset('full'); onStrap(true); }
             else onStrap(!strap);
           }}>表带</button>
-        <button type="button" className="quick-chip" onClick={() => {
+        <button type="button" className="quick-chip" aria-pressed={cameraView === 'overall'} onClick={() => {
           onStrap(true); onApplyLayerPreset('full'); onSelectCamera('overall');
         }}>全景</button>
         <button type="button" className="quick-chip" onClick={() => gallery.current?.showModal()}>渲染图</button>
@@ -163,15 +165,16 @@ export function ControlDeck({
           </div>
 
           <div className="layer-quick-presets">
-            <button type="button" className="quick-chip" onClick={() => {
+            <button type="button" className="quick-chip" aria-pressed={cameraView === 'clasp' && strap && layerVisibility.case_crystal && !transparentWatch} onClick={() => {
               setLayersOpen(false); onStrap(true); onApplyLayerPreset('full'); onSelectCamera('clasp');
             }}>查看表扣</button>
-            <button type="button" className="quick-chip" onClick={() => applyPreset('full')}>
+            <button type="button" className="quick-chip" aria-pressed={activeLayers === 'full'} onClick={() => applyPreset('full')}>
               完整腕表
             </button>
             <button
               type="button"
               className="quick-chip"
+              aria-pressed={activeLayers === 'movement'}
               onClick={() => applyPreset('movement')}
             >
               裸机芯
@@ -179,15 +182,16 @@ export function ControlDeck({
             <button
               type="button"
               className="quick-chip"
+              aria-pressed={activeLayers === 'tourbillon'}
               onClick={() => applyPreset('tourbillon')}
             >
               仅陀飞轮
             </button>
-            <button type="button" className="quick-chip" onClick={() => applyPreset('train')}>
+            <button type="button" className="quick-chip" aria-pressed={activeLayers === 'train'} onClick={() => applyPreset('train')}>
               轮系透视
             </button>
             <button type="button" className="quick-chip transparent-watch"
-              aria-pressed={transparentWatch && !xrayMode}
+              aria-pressed={activeLayers === 'transparent'}
               onClick={() => applyPreset('transparent')}>
               透明整表
             </button>
@@ -240,24 +244,16 @@ export function ControlDeck({
             <span>{isPlaying ? '暂停' : '运行'}</span>
           </button>
 
-          <div className="segmented-group" role="group" aria-label="Playback speed">
-            {SPEED_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`seg-btn ${!syncRealTime && speed === opt.value ? 'is-active' : ''}`}
-                onClick={() => onSpeedChange(opt.value)}
-              >
-                <span className="mono">{opt.label}</span>
-                <span className="seg-sub">{opt.sub}</span>
-              </button>
-            ))}
-          </div>
+          <select className="ctrl-btn drive-speed" aria-label="走时倍率" value={speed}
+            onChange={e => onSpeedChange(Number(e.target.value) as PlaybackSpeed)}>
+            {SPEED_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label} {opt.sub}</option>)}
+          </select>
 
           <button
             type="button"
             className={`ctrl-btn ${syncRealTime ? 'is-active' : ''}`}
             onClick={onToggleSyncRealTime}
+            aria-pressed={syncRealTime}
             title="与本地实时时间同步（时针/分针/6点位小秒针）"
           >
             <Clock size={14} />
@@ -305,7 +301,8 @@ export function ControlDeck({
               <button
                 key={cam.id}
                 type="button"
-                className="seg-btn"
+                className={cameraView === cam.id ? 'seg-btn is-active' : 'seg-btn'}
+                aria-pressed={cameraView === cam.id}
                 onClick={() => onSelectCamera(cam.id)}
               >
                 {cam.label}
@@ -342,6 +339,7 @@ export function ControlDeck({
             type="button"
             className={`ctrl-btn ${xrayMode ? 'is-xray' : ''}`}
             onClick={onToggleXray}
+            aria-pressed={xrayMode}
           >
             <Scan size={14} />
             <span>X-Ray</span>
