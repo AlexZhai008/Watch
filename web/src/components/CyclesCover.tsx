@@ -9,7 +9,7 @@ const views = [
   ['detail', '陀飞轮微距'],
   ['movement', '机芯微距'],
 ];
-const original = (id: string) => './assets/atelier/V42-' + id + '.png';
+const original = (id: string) => './assets/atelier/V42-' + id + '.png?v=4.2.1';
 
 export function CyclesCover({ view, onView }: { view: number; onView: (n: number) => void }) {
   const [zoomed, setZoomed] = useState(false);

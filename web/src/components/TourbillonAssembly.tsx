@@ -293,7 +293,7 @@ export function TourbillonAssembly({
     async function loadWatchGlb() {
       const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
         {
-          url: './assets/phase3/v42/6000t.gltf',
+          url: './assets/phase3/v42/6000t.gltf?v=4.2.1',
           mode: 'phase3',
           label: 'Ref. 6000T · V4.2',
         },

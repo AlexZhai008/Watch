@@ -9614,15 +9614,15 @@
  "buffers": [
   {
    "byteLength": 35547120,
-   "uri": "positions.bin"
+   "uri": "positions.bin?v=4.2.1"
   },
   {
    "byteLength": 54279880,
-   "uri": "normals-uv.bin"
+   "uri": "normals-uv.bin?v=4.2.1"
   },
   {
    "byteLength": 48291060,
-   "uri": "triangles.bin"
+   "uri": "triangles.bin?v=4.2.1"
   }
  ],
  "images": [
