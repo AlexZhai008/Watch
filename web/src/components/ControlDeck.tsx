@@ -121,18 +121,16 @@ export function ControlDeck({
     <>
     {!layersOpen && (
       <nav className="watch-modes glass-panel" aria-label="腕表显示模式">
-        {([['full', '完整腕表'], ['train', '轮系透视'], ['transparent', '透明整表']] as const).map(([id,label]) => {
+        {([
+          ['full', '完整腕表'],
+          ['movement', '裸机芯'],
+          ['train', '轮系透视'],
+          ['tourbillon', '陀飞轮'],
+          ['transparent', '透明整表'],
+        ] as const).map(([id, label]) => {
           return <button type="button" key={id} className="quick-chip" aria-pressed={activeLayers === id}
             onClick={() => applyPreset(id)}>{label}</button>;
         })}
-        <button type="button" className="quick-chip" aria-pressed={strap && layerVisibility.case_crystal && !transparentWatch}
-          onClick={() => {
-            if (!layerVisibility.case_crystal || transparentWatch) { applyPreset('full'); onStrap(true); }
-            else onStrap(!strap);
-          }}>表带</button>
-        <button type="button" className="quick-chip" aria-pressed={cameraView === 'overall'} onClick={() => {
-          onStrap(true); onApplyLayerPreset('full'); onSelectCamera('overall');
-        }}>全景</button>
         <button type="button" className="quick-chip" onClick={() => gallery.current?.showModal()}>渲染图</button>
       </nav>
     )}
@@ -165,6 +163,14 @@ export function ControlDeck({
           </div>
 
           <div className="layer-quick-presets">
+            <button type="button" className="quick-chip" aria-pressed={strap && layerVisibility.case_crystal && !transparentWatch}
+              onClick={() => {
+                if (!layerVisibility.case_crystal || transparentWatch) { applyPreset('full'); onStrap(true); }
+                else onStrap(!strap);
+              }}>表带</button>
+            <button type="button" className="quick-chip" aria-pressed={cameraView === 'overall'} onClick={() => {
+              setLayersOpen(false); onStrap(true); onApplyLayerPreset('full'); onSelectCamera('overall');
+            }}>全景</button>
             <button type="button" className="quick-chip" aria-pressed={cameraView === 'clasp' && strap && layerVisibility.case_crystal && !transparentWatch} onClick={() => {
               setLayersOpen(false); onStrap(true); onApplyLayerPreset('full'); onSelectCamera('clasp');
             }}>查看表扣</button>
@@ -179,18 +185,18 @@ export function ControlDeck({
             >
               裸机芯
             </button>
+            <button type="button" className="quick-chip" aria-pressed={activeLayers === 'train'} onClick={() => applyPreset('train')}>
+              轮系透视
+            </button>
             <button
               type="button"
               className="quick-chip"
               aria-pressed={activeLayers === 'tourbillon'}
               onClick={() => applyPreset('tourbillon')}
             >
-              仅陀飞轮
+              陀飞轮
             </button>
-            <button type="button" className="quick-chip" aria-pressed={activeLayers === 'train'} onClick={() => applyPreset('train')}>
-              轮系透视
-            </button>
-            <button type="button" className="quick-chip transparent-watch"
+            <button type="button" className="quick-chip"
               aria-pressed={activeLayers === 'transparent'}
               onClick={() => applyPreset('transparent')}>
               透明整表
