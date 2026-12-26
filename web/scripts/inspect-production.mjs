@@ -10,7 +10,7 @@ const dest = resolve('../out/phase3/screenshots');
 await mkdir(dest, { recursive: true });
 const dist = resolve('dist');
 const mime = {'.html':'text/html', '.css':'text/css', '.js':'text/javascript',
-              '.glb':'model/gltf-binary', '.json':'application/json', '.png':'image/png', '.gltf':'model/gltf+json', '.bin':'application/octet-stream'};
+              '.glb':'model/gltf-binary', '.json':'application/json', '.png':'image/png', '.webp':'image/webp', '.wasm':'application/wasm', '.gltf':'model/gltf+json', '.bin':'application/octet-stream'};
 let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });

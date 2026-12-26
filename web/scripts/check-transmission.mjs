@@ -23,15 +23,28 @@ for (const key of [...Object.keys(parts), 'sliding_hub', 'clutch_spring', 'doubl
   assert.ok(n.children.length, key);
   assert.deepEqual(n.translation, config.nodes[key].pivot_mm, key);
 }
-const spans = model.meshes.flatMap(m => m.primitives.map(p => {
-  const a = model.accessors[p.indices], v = model.bufferViews[a.bufferView];
-  assert.equal(a.componentType, 5125);
-  const first = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
-  return [first, first + a.count * 4];
-})).sort((a,b) => a[0] - b[0]);
-let end = 0;
-for (const [a, b] of spans) { assert.equal(a, end); end = b; }
-assert.equal(end, model.buffers.find(b => b.uri === 'triangles.bin').byteLength);
+const isDraco = model.extensionsUsed?.includes('KHR_draco_mesh_compression');
+if (isDraco) {
+  const spans = model.meshes.flatMap(m => m.primitives.map(p => {
+    const ext = p.extensions?.KHR_draco_mesh_compression;
+    assert.ok(ext, 'missing KHR_draco_mesh_compression extension');
+    const v = model.bufferViews[ext.bufferView];
+    return [v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength];
+  })).sort((a, b) => a[0] - b[0]);
+  let end = 0;
+  for (const [a, b] of spans) { assert.ok(a >= end && a - end < 4, `gap ${a} vs ${end}`); end = b; }
+  assert.equal(end, model.buffers[0].byteLength);
+} else {
+  const spans = model.meshes.flatMap(m => m.primitives.map(p => {
+    const a = model.accessors[p.indices], v = model.bufferViews[a.bufferView];
+    assert.equal(a.componentType, 5125);
+    const first = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    return [first, first + a.count * 4];
+  })).sort((a,b) => a[0] - b[0]);
+  let end = 0;
+  for (const [a, b] of spans) { assert.equal(a, end); end = b; }
+  assert.equal(end, model.buffers.find(b => b.uri.startsWith('triangles.bin')).byteLength);
+}
 
 function check(s) {
   const a = name => angle(s, name);

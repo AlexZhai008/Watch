@@ -24,6 +24,7 @@ export type HorologyMaterialKey =
 export interface HorologyMaterialSet {
   materials: Record<HorologyMaterialKey, THREE.MeshPhysicalMaterial>;
   textures: THREE.Texture[];
+  ensureReady: (key: HorologyMaterialKey) => THREE.MeshPhysicalMaterial;
   dispose: () => void;
 }
 
@@ -135,134 +136,6 @@ function createRadialBrushTexture(size = 512, contrast = 0.38): THREE.CanvasText
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
-}
-
-/**
- * Satin Calibre 2160 Côtes de Genève + Engraved Bridge Inscriptions (1024x1024),
- * planar-mapped 1:1 onto the Ø31.0 mm movement caseback view (matching 03_2160_caseback.png).
- */
-function createCotesDeGeneveBridgeTextures(size = 1024): {
-  colorMap: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
-} {
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext('2d');
-
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = size;
-  colorCanvas.height = size;
-  const cctx = colorCanvas.getContext('2d');
-
-  if (bctx && cctx) {
-    // The three bridges share one millimetre-aligned tool path. A light
-    // circular brush pass ends at each overlap, without modelling corrugations.
-    const pitch = size * 1.74 / 31;
-    const bumpImg = bctx.createImageData(size, size);
-    const colImg = cctx.createImageData(size, size);
-    const bd = bumpImg.data;
-    const cd = colImg.data;
-    let seed = 2160;
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const u = x / pitch;
-        const v = y / pitch;
-        const pass = u - Math.floor(u);
-        const arc = v + Math.sqrt(1.22 - (pass - 0.5) ** 2);
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const grain = Math.sin(arc * 146) * 0.55 + Math.sin(arc * 87) * 0.2 +
-          (seed / 4294967296 - 0.5) * 0.5;
-        const edge = Math.exp(-pass * 17);
-        const cVal = 158 + 12 * grain - 11 * edge + 57 * pass;
-        const idx = (y * size + x) * 4;
-        // Three samples red for microscopic height, green for roughness.
-        bd[idx] = 128 + 14 * grain;
-        bd[idx + 1] = 147 + 61 * pass + 14 * grain + 17 * edge;
-        bd[idx + 2] = 128;
-        bd[idx + 3] = 255;
-
-        cd[idx] = cVal;
-        cd[idx + 1] = Math.min(255, cVal + 2);
-        cd[idx + 2] = Math.min(255, cVal + 6);
-        cd[idx + 3] = 255;
-      }
-    }
-
-    bctx.putImageData(bumpImg, 0, 0);
-    cctx.putImageData(colImg, 0, 0);
-
-    // Subtle recessed Calibre 2160 bridge engravings (matching 03_2160_caseback.png)
-    const cx = size / 2;
-    const cy = size / 2;
-    const pxPerMm = size / 31.0;
-
-    const stampEngraving = (
-      ctx: CanvasRenderingContext2D,
-      fill: string,
-      stroke: string,
-    ) => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = stroke;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      // Barrel bridge top-left inscriptions
-      ctx.font = '600 18px Inter, Arial, sans-serif';
-      drawArcText(ctx, 'THIRTY (30) JEWELS', cx, cy, 10.6 * pxPerMm, -Math.PI * 0.34, 0.042);
-      ctx.font = '600 16px Inter, Arial, sans-serif';
-      drawArcText(ctx, 'ADJUSTED FIVE (5) POSITIONS', cx, cy, 9.5 * pxPerMm, -Math.PI * 0.66, 0.031);
-
-      // Barrel signature inside the upper inscription band
-      ctx.font = '600 18px Georgia, serif';
-      drawArcText(ctx, 'VACHERON  ✠  CONSTANTIN', cx, cy, 8.42 * pxPerMm, -Math.PI * 0.49, 0.047);
-
-      // Calibre stamp & subtle Geneva Seal shield on right-lower train bridge
-      ctx.save();
-      ctx.translate(cx - 7.65 * pxPerMm, cy + 7.95 * pxPerMm);
-      ctx.rotate(-0.35);
-      ctx.font = '600 18px Inter, Arial, sans-serif';
-      ctx.fillText('2160', 0, 0);
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(-14, -38);
-      ctx.lineTo(14, -38);
-      ctx.quadraticCurveTo(15, -13, 0, -9);
-      ctx.quadraticCurveTo(-15, -13, -14, -38);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, -38);
-      ctx.lineTo(0, -10);
-      ctx.stroke();
-      ctx.font = '700 14px Georgia, serif';
-      // Split shield with a key and a stylised half-eagle.
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(6, -31, 3, 0, Math.PI * 2);
-      ctx.moveTo(6, -28); ctx.lineTo(6, -17); ctx.lineTo(9, -17);
-      ctx.moveTo(6, -21); ctx.lineTo(10, -21);
-      ctx.moveTo(-2, -17); ctx.lineTo(-5, -31); ctx.lineTo(-2, -33);
-      for (let i = 0; i < 3; i++) {
-        ctx.moveTo(-4, -24 + i * 3); ctx.lineTo(-11, -32 + i * 4);
-      }
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    stampEngraving(cctx, 'rgba(107, 69, 22, 0.98)', 'rgba(115, 66, 20, 0.85)');
-    stampEngraving(bctx, 'rgb(30, 30, 30)', 'rgb(35, 35, 35)');
-  }
-
-  const colorMap = new THREE.CanvasTexture(colorCanvas);
-  colorMap.colorSpace = THREE.SRGBColorSpace;
-  colorMap.anisotropy = 16;
-  colorMap.needsUpdate = true;
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.anisotropy = 16;
-  bumpMap.needsUpdate = true;
-
-  return { colorMap, bumpMap };
 }
 
 /**
@@ -658,13 +531,11 @@ function createSilverOpalineDialTexture(dialDiameterMm = 35.2): {
  * Create the complete Phase 1 + Phase 2 + Phase 3 Haute Horlogerie PBR material library.
  */
 export function createHorologyMaterialSet(): HorologyMaterialSet {
+  // Only generate procedural maps actually used by Phase 3 V4.2 at startup.
+  // Phase 1/2 fallback 2K canvas maps (rotor, caseback, dial, radialBrush) are built lazily on demand.
   const linearBrush = createLinearBrushTexture(512, 0.34);
-  const radialBrush = createRadialBrushTexture(512, 0.36);
-  const cotesMaps = createCotesDeGeneveBridgeTextures(1024);
   const perlageTex = createPerlageTexture(1024);
-  const rotorMaps = createRotorGuillocheTextures(2048);
-  const casebackMaps = createCasebackEngravingTextures(2048);
-  const dialTextures = createSilverOpalineDialTexture(35.2);
+  const initializedLazy = new Set<HorologyMaterialKey>();
 
   // 1. Black-Polished Steel (Poli Noir) — Upper Tourbillon Bar Bridge & Polished Bridge Screws
   const blackPolishedSteel = new THREE.MeshPhysicalMaterial({
@@ -694,14 +565,12 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     anisotropy: 0.42,
   });
 
-  // 3a. Satin 18K 5N Pink Gold — Balance Rim, Peripheral Drive Ring, Chatons
+  // 3a. Satin 18K 5N Pink Gold — Balance Rim, Peripheral Drive Ring, Chatons (lazy radialBrush)
   const pinkGold5N = new THREE.MeshPhysicalMaterial({
     name: 'pink_gold_5n',
     color: new THREE.Color('#eab559'),
     metalness: 1.0,
     roughness: 0.16,
-    roughnessMap: radialBrush,
-    bumpMap: radialBrush,
     bumpScale: 0.005,
     clearcoat: 0.35,
     clearcoatRoughness: 0.08,
@@ -720,12 +589,10 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     envMapIntensity: 1.62,
   });
 
-  // 3c. Engraved 18K 5N Pink Gold Caseback Ring (VACHERON CONSTANTIN · 6000T · Au750 · SWISS MADE)
+  // 3c. Engraved 18K 5N Pink Gold Caseback Ring (lazy 2K canvas maps, Phase 2 fallback)
   const caseCasebackEngraved = new THREE.MeshPhysicalMaterial({
     name: 'case_caseback_engraved',
     color: new THREE.Color('#ffffff'),
-    map: casebackMaps.colorMap,
-    bumpMap: casebackMaps.bumpMap,
     bumpScale: 0.012,
     metalness: 0.98,
     roughness: 0.205,
@@ -734,12 +601,10 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     envMapIntensity: 1.72,
   });
 
-  // 3d. 22K Yellow-Rose Gold — Guilloché Peripheral Oscillating Weight + Engraved Nameplate
+  // 3d. 22K Yellow-Rose Gold — Guilloché Peripheral Oscillating Weight (lazy 2K canvas maps, Phase 2 fallback)
   const gold22kRotor = new THREE.MeshPhysicalMaterial({
     name: 'gold_22k_rotor',
     color: new THREE.Color('#ffffff'),
-    map: rotorMaps.colorMap,
-    bumpMap: rotorMaps.bumpMap,
     bumpScale: 0.024,
     metalness: 0.98,
     roughness: 0.2,
@@ -754,8 +619,6 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     color: new THREE.Color('#d2aa66'),
     metalness: 0.92,
     roughness: 0.23,
-    roughnessMap: radialBrush,
-    bumpMap: radialBrush,
     bumpScale: 0.008,
     clearcoat: 0,
     clearcoatRoughness: 0.18,
@@ -847,13 +710,10 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     envMapIntensity: 1.52,
   });
 
-  // 8. Côtes de Genève (Geneva Stripes) + Recessed Inscriptions — Caseback Movement Bridges
+  // 8. Côtes de Genève (Geneva Stripes) — Caseback Movement Bridges (textured via applyFinish)
   const cotesDeGeneve = new THREE.MeshPhysicalMaterial({
     name: 'cotes_de_geneve',
     color: new THREE.Color('#ffffff'),
-    map: cotesMaps.colorMap,
-    roughnessMap: cotesMaps.bumpMap,
-    bumpMap: cotesMaps.bumpMap,
     bumpScale: 0.003,
     metalness: 0.84,
     roughness: 0.41,
@@ -878,12 +738,10 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
     envMapIntensity: 0.62,
   });
 
-  // 10. Silvered Opaline Dial — Matte Silvered Grain + Outer & Inner Railway Tracks + Typography
+  // 10. Silvered Opaline Dial — lazy 2K canvas maps (Phase 2 fallback)
   const silverOpalineDial = new THREE.MeshPhysicalMaterial({
     name: 'silver_opaline_dial',
     color: new THREE.Color('#ffffff'),
-    map: dialTextures.colorMap,
-    roughnessMap: dialTextures.roughnessMap,
     metalness: 0.14,
     roughness: 0.56,
     clearcoat: 0.12,
@@ -990,10 +848,10 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   };
 
   // Evaluated from the original Blender surface nodes at actual millimetre
-  // scale. Surface PNGs carry microheight in red and roughness in green.
+  // scale. Surface WebPs are lossless RGB carrying microheight in red and roughness in green.
   const baked: THREE.Texture[] = [];
   const loadFinish = (file: string, color = false) => {
-    const map = new THREE.TextureLoader().load('./assets/phase3/original/' + file + '.png');
+    const map = new THREE.TextureLoader().load('./assets/phase3/original/' + file + '.webp');
     if (color) map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.anisotropy = 4;
@@ -1028,25 +886,49 @@ export function createHorologyMaterialSet(): HorologyMaterialSet {
   materials.mass.bumpMap = linearBrush;
   materials.mass.bumpScale = .0025;
 
-  const textures = [
+  const textures: THREE.Texture[] = [
     ...baked,
     grain,
     linearBrush,
-    radialBrush,
-    cotesMaps.colorMap,
-    cotesMaps.bumpMap,
     perlageTex,
-    rotorMaps.colorMap,
-    rotorMaps.bumpMap,
-    casebackMaps.colorMap,
-    casebackMaps.bumpMap,
-    dialTextures.colorMap,
-    dialTextures.roughnessMap,
   ];
+
+  const ensureReady = (key: HorologyMaterialKey): THREE.MeshPhysicalMaterial => {
+    const mat = materials[key];
+    if (initializedLazy.has(key)) return mat;
+    initializedLazy.add(key);
+    if (key === 'pink_gold_5n') {
+      const radialBrush = createRadialBrushTexture(512, 0.36);
+      mat.roughnessMap = radialBrush;
+      mat.bumpMap = radialBrush;
+      mat.needsUpdate = true;
+      textures.push(radialBrush);
+    } else if (key === 'gold_22k_rotor') {
+      const rotorMaps = createRotorGuillocheTextures(2048);
+      mat.map = rotorMaps.colorMap;
+      mat.bumpMap = rotorMaps.bumpMap;
+      mat.needsUpdate = true;
+      textures.push(rotorMaps.colorMap, rotorMaps.bumpMap);
+    } else if (key === 'case_caseback_engraved') {
+      const casebackMaps = createCasebackEngravingTextures(2048);
+      mat.map = casebackMaps.colorMap;
+      mat.bumpMap = casebackMaps.bumpMap;
+      mat.needsUpdate = true;
+      textures.push(casebackMaps.colorMap, casebackMaps.bumpMap);
+    } else if (key === 'silver_opaline_dial') {
+      const dialTextures = createSilverOpalineDialTexture(35.2);
+      mat.map = dialTextures.colorMap;
+      mat.roughnessMap = dialTextures.roughnessMap;
+      mat.needsUpdate = true;
+      textures.push(dialTextures.colorMap, dialTextures.roughnessMap);
+    }
+    return mat;
+  };
 
   return {
     materials,
     textures,
+    ensureReady,
     dispose: () => {
       Object.values(materials).forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
@@ -1295,41 +1177,38 @@ export function ensurePlanarHorologyUVs(
 
   const count = posAttr.count;
   const uvs = new Float32Array(count * 2);
+  const direct = !(posAttr instanceof THREE.InterleavedBufferAttribute) && posAttr.itemSize === 3
+    ? posAttr.array
+    : null;
 
+  let scaleX: number;
+  let scaleY: number;
   if (matKey === 'silver_opaline_dial') {
-    // +Z dial view: +X right, +Y up (12 o'clock)
-    const invD = 1 / dialDiameterMm;
-    for (let i = 0; i < count; i++) {
-      uvs[i * 2] = 0.5 + posAttr.getX(i) * invD;
-      uvs[i * 2 + 1] = 0.5 + posAttr.getY(i) * invD;
-    }
+    scaleX = 1 / dialDiameterMm;
+    scaleY = 1 / dialDiameterMm;
   } else if (matKey === 'case_caseback_engraved') {
-    // -Z caseback view: flip X so engraved text reads left-to-right from rear!
-    const invD = 1 / 40.6;
-    for (let i = 0; i < count; i++) {
-      uvs[i * 2] = 0.5 - posAttr.getX(i) * invD;
-      uvs[i * 2 + 1] = 0.5 + posAttr.getY(i) * invD;
-    }
+    scaleX = -1 / 40.6;
+    scaleY = 1 / 40.6;
   } else if (matKey === 'cotes_de_geneve') {
-    // -Z caseback view across Ø31.0 mm movement bridges
-    const invD = 1 / 31.0;
-    for (let i = 0; i < count; i++) {
-      uvs[i * 2] = 0.5 - posAttr.getX(i) * invD;
-      uvs[i * 2 + 1] = 0.5 + posAttr.getY(i) * invD;
-    }
+    scaleX = -1 / 31.0;
+    scaleY = 1 / 31.0;
   } else if (matKey === 'gold_22k_rotor') {
-    // -Z caseback view across Ø30.8 mm 22K peripheral rotor
-    const invD = 1 / 30.8;
-    for (let i = 0; i < count; i++) {
-      uvs[i * 2] = 0.5 - posAttr.getX(i) * invD;
-      uvs[i * 2 + 1] = 0.5 + posAttr.getY(i) * invD;
+    scaleX = -1 / 30.8;
+    scaleY = 1 / 30.8;
+  } else {
+    scaleX = 1 / 16.0;
+    scaleY = 1 / 16.0;
+  }
+
+  if (direct) {
+    for (let i = 0, p = 0, u = 0; i < count; i++, p += 3, u += 2) {
+      uvs[u] = 0.5 + direct[p] * scaleX;
+      uvs[u + 1] = 0.5 + direct[p + 1] * scaleY;
     }
   } else {
-    // 16 mm tile scale for Perlage and satin brushing
-    const invTile = 1 / 16.0;
     for (let i = 0; i < count; i++) {
-      uvs[i * 2] = 0.5 + posAttr.getX(i) * invTile;
-      uvs[i * 2 + 1] = 0.5 + posAttr.getY(i) * invTile;
+      uvs[i * 2] = 0.5 + posAttr.getX(i) * scaleX;
+      uvs[i * 2 + 1] = 0.5 + posAttr.getY(i) * scaleY;
     }
   }
 

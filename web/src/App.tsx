@@ -189,7 +189,13 @@ export function App() {
         />}
         {assetStatus.mode === 'loading' && (
           <div className="watch-loading" role="status">
-            <span aria-hidden="true">✠</span>正在载入完整腕表
+            <span aria-hidden="true">✠</span>
+            正在载入完整腕表
+            {assetStatus.loadProgress !== undefined && assetStatus.loadProgress > 0 && assetStatus.loadProgress < 100
+              ? ` ${assetStatus.loadProgress}%`
+              : assetStatus.loadProgress === 100
+                ? ' · 解析几何中…'
+                : ''}
             <small>原精度模型 · 可先查看顶部「渲染图」</small>
           </div>
         )}

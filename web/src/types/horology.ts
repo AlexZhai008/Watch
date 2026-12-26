@@ -151,4 +151,5 @@ export interface AssetStatus {
   kinematicsLoaded: boolean;
   sourceLabel: string;
   meshCount: number;
+  loadProgress?: number;
 }

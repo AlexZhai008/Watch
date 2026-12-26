@@ -3,6 +3,7 @@ import { parts } from '../engine/transmission';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import type {
   AssetStatus,
   KinematicsConfig,
@@ -38,6 +39,12 @@ const cadFinish: Record<string, HorologyMaterialKey> = {
   v3b_geneva: 'cotes_de_geneve', v3b_letters: 'letters', v3b_inlay: 'inlay',
   v3b_ink: 'ink', v3b_enamel: 'enamel', v3b_saddle: 'leather', v3b_wax: 'thread',
 };
+
+// Tiny hidden springs & high-poly strap stitching keep full geometry in the beauty pass
+// without paying ~1.13M triangles x 2 directional shadow passes on every frame.
+const NO_CAST_SHADOW_NODES = new Set([
+  'clutch_spring', 'barrel_spring', 'strap_12_coil', 'strap_6_coil',
+]);
 
 // Rotating wheels, pinions, and clutches must not use static Cycles occlusion
 // baked with stationary bridges/neighbors (or overlapping bevel/face AO charts
@@ -278,8 +285,12 @@ export function TourbillonAssembly({
   useEffect(() => {
     return () => {
       if (loadedScene) {
+        const disposedAo = new Set<THREE.Texture>();
         for (const m of loadedScene.clonedMaterials) {
-          if (m instanceof THREE.MeshPhysicalMaterial) m.aoMap?.dispose();
+          if (m instanceof THREE.MeshPhysicalMaterial && m.aoMap && !disposedAo.has(m.aoMap)) {
+            disposedAo.add(m.aoMap);
+            m.aoMap.dispose();
+          }
           m.dispose();
         }
       }
@@ -293,7 +304,7 @@ export function TourbillonAssembly({
     async function loadWatchGlb() {
       const candidates: Array<{ url: string; mode: WatchAssetMode; label: string }> = [
         {
-          url: './assets/phase3/v42/6000t.gltf?v=4.2.1',
+          url: './assets/phase3/v42/6000t.gltf?v=4.2.2',
           mode: 'phase3',
           label: 'Ref. 6000T · V4.2',
         },
@@ -310,10 +321,29 @@ export function TourbillonAssembly({
       ];
 
       const loader = new GLTFLoader();
-      for (const chosen of candidates) {
-        if (cancelled) return;
-        try {
-          const gltf = await loader.loadAsync(chosen.url);
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('./draco/');
+      loader.setDRACOLoader(dracoLoader);
+      let lastPct = -1;
+      try {
+        for (const chosen of candidates) {
+          if (cancelled) return;
+          try {
+            const gltf = await loader.loadAsync(chosen.url, (ev) => {
+              if (cancelled || !ev.lengthComputable || ev.total <= 0) return;
+              const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+              if (pct !== lastPct && (pct === 100 || pct - lastPct >= 2)) {
+                lastPct = pct;
+                onAssetStatusChange({
+                  mode: 'loading',
+                  glbLoaded: false,
+                  kinematicsLoaded: kinematicsLoadedFromAsset,
+                  sourceLabel: 'Loading Calibre 2160...',
+                  meshCount: 0,
+                  loadProgress: pct,
+                });
+              }
+            });
           if (cancelled) return;
           const root = gltf.scene;
           root.updateMatrixWorld(true);
@@ -460,7 +490,10 @@ export function TourbillonAssembly({
             const polishedCase = chosen.mode === 'phase3' && matKey === 'pink_gold_5n_polished' &&
               ['case_midcase', 'case_bezel', 'case_caseback', 'case_crown'].includes(nodeId);
             if (obj.geometry instanceof THREE.BufferGeometry) {
-              if (polishedCase) polishCaseNormals(obj.geometry, nodeId);
+              // Phase 3 V4.2 bakes polishCaseNormals offline before Draco compression.
+              if (polishedCase && !gltf.parser.json.extensionsUsed?.includes('KHR_draco_mesh_compression')) {
+                polishCaseNormals(obj.geometry, nodeId);
+              }
               ensurePlanarHorologyUVs(obj.geometry, matKey, config.geometry.dial_diameter_mm);
             }
 
@@ -471,7 +504,7 @@ export function TourbillonAssembly({
                 DYNAMIC_GEAR_NO_STATIC_AO.has(nodeId) ||
                 (nodeId === 'case_crown' && matKey === 'black_polished_steel')
               );
-              const cloned = materialSet.materials[matKey].clone();
+              const cloned = materialSet.ensureReady(matKey).clone();
               if (polishedCase) {
                 // XY grain collapses to streaks on upright walls and lug flanks.
                 // Use a uniform mirror polish here. The AO mask is handled below.
@@ -488,9 +521,9 @@ export function TourbillonAssembly({
                 if (!obj.geometry.getAttribute('uv1')) {
                   throw new Error(`Missing baked UV channel on ${semanticName}`);
                 }
-                cloned.aoMap = incomingAoMap.clone();
-                cloned.aoMap.anisotropy = 4;
-                cloned.aoMap.channel = 1;
+                incomingAoMap.anisotropy = 4;
+                incomingAoMap.channel = 1;
+                cloned.aoMap = incomingAoMap;
                 cloned.aoMapIntensity = matKey === 'enamel' ? 0.55 : 0.9;
               }
               if (obj.geometry.getAttribute('jewelUV')) {
@@ -596,9 +629,11 @@ export function TourbillonAssembly({
               aoBoundMaterial = cloned;
             }
 
-            // Sapphire crystals must NOT cast dark shadows onto the dial/movement below
+            // Sapphire crystals must NOT cast dark shadows onto the dial/movement below;
+            // stitch thread and hidden internal springs skip shadow casting for mobile GPU headroom.
             const isCrystal = matKey === 'sapphire_crystal';
-            obj.castShadow = !isCrystal;
+            const skipCast = isCrystal || matKey === 'thread' || NO_CAST_SHADOW_NODES.has(nodeId);
+            obj.castShadow = !skipCast;
             obj.receiveShadow = !isCrystal;
             obj.renderOrder = isCrystal ? 12 : 0;
 
@@ -639,6 +674,9 @@ export function TourbillonAssembly({
         } catch (error) {
           console.warn(`Could not load ${chosen.url}, trying previous revision`, error);
         }
+        }
+      } finally {
+        dracoLoader.dispose();
       }
       if (!cancelled) {
         setLoadedScene(null);
@@ -674,7 +712,9 @@ export function TourbillonAssembly({
         (!rec.nodeId.startsWith('strap') || (strap && !transparentWatch)) &&
         !((trainOnly || transparentWatch) && rec.nodeId === 'upper_bridge');
       const crystal = rec.materialKey === 'sapphire_crystal';
-      rec.mesh.castShadow = rec.mesh.receiveShadow = !crystal && !shell;
+      const skipCast = crystal || shell || rec.materialKey === 'thread' || NO_CAST_SHADOW_NODES.has(rec.nodeId);
+      rec.mesh.castShadow = !skipCast;
+      rec.mesh.receiveShadow = !crystal && !shell;
       rec.mesh.renderOrder = crystal ? 12 : 0;
 
       if (xrayMode) {
@@ -686,7 +726,7 @@ export function TourbillonAssembly({
           rec.mesh.material = materialSet.materials.xray_metal;
         }
       } else {
-        const original = rec.aoBoundMaterial ?? materialSet.materials[rec.materialKey];
+        const original = rec.aoBoundMaterial ?? materialSet.ensureReady(rec.materialKey);
         if (shell && !crystal) {
           const glass = original.clone();
           glass.transparent = true;
@@ -714,7 +754,7 @@ export function TourbillonAssembly({
         if (key === 'sapphire_crystal') return materialSet.materials.sapphire_crystal;
         return materialSet.materials.xray_metal;
       }
-      return materialSet.materials[key];
+      return materialSet.ensureReady(key);
     };
   }, [xrayMode, materialSet]);
 
