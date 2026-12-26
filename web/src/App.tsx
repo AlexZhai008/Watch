@@ -109,11 +109,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (assetStatus.mode === 'loading') return;
+    setHudTelemetry({ ...kinematicsRef.current });
     const id = window.setInterval(() => {
       setHudTelemetry({ ...kinematicsRef.current });
     }, 42);
     return () => window.clearInterval(id);
-  }, []);
+  }, [assetStatus.mode]);
 
   const handleSpeedChange = useCallback((nextSpeed: PlaybackSpeed) => {
     setSyncRealTime(false);

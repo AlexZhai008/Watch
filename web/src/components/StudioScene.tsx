@@ -530,15 +530,17 @@ export function StudioScene({
         color="#fff0dd"
       />
 
-      <KinematicsClockDriver
-        config={config}
-        isPlaying={isPlaying}
-        speed={speed}
-        syncRealTime={syncRealTime}
-        transmission={transmission}
-        setting={setting}
-        kinematicsRef={kinematicsRef}
-      />
+      {assetMode !== 'loading' && (
+        <KinematicsClockDriver
+          config={config}
+          isPlaying={isPlaying}
+          speed={speed}
+          syncRealTime={syncRealTime}
+          transmission={transmission}
+          setting={setting}
+          kinematicsRef={kinematicsRef}
+        />
+      )}
 
       <TourbillonAssembly
         onInspect={onInspect}
