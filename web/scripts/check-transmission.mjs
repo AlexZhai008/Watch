@@ -163,4 +163,14 @@ check(d3.step(0.08, 0, false, config));
 d3.setHoldWind(false);
 const hTap = check(d3.step(4, 0, false, config));
 near(angle(hTap, 'case_crown') - angle(hStop, 'case_crown'), turn);
-console.log('PASS · V4.2 index coverage, pivots, all 21 mesh ratios, 6 rates, smooth auto/manual/hold clutch, setting, run-down and restart');
+// Blackened small-seconds screw (CAD rest -30° CW from 12 o'clock) must match HUD smallSeconds at every second.
+const dSync = new Transmission();
+for (const sec of [0, 3.8, 15, 30, 45, 55]) {
+  const dt = new Date(2026, 0, 1, 10, 9, Math.floor(sec), Math.round((sec % 1) * 1000));
+  const s = check(dSync.step(0, 1, false, config, dt));
+  const screwCwDeg = (((-30 - s.drive.angles.tourbillon_cage * 180 / Math.PI) % 360) + 360) % 360;
+  const hudDeg = (((-s.cageAngleDeg) % 360) + 360) % 360;
+  const diff = Math.abs(((screwCwDeg - hudDeg + 540) % 360) - 180);
+  assert.ok(diff < 1e-6, `screw ${screwCwDeg}° vs HUD ${hudDeg}° at sec=${sec}`);
+}
+console.log('PASS · V4.2 index coverage, pivots, all 21 mesh ratios, 6 rates, smooth auto/manual/hold clutch, setting, run-down, restart and small-seconds screw sync');

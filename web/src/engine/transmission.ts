@@ -247,11 +247,23 @@ export class Transmission {
     this.reserve -= run;
     this.seconds += run;
     if (this.setting && !clock) this.offset -= run;
-    const state = solveCalibre2160(this.seconds, config, this.rotor, this.velocity, this.offset);
+    // In V4.2 CAD rest pose (cage = 0), the blackened small-seconds screw sits at -30° (55.0s).
+    // Advancing the physical escapement/cage solve by +5.0s (+25 beats = +30° CW) aligns the
+    // blackened screw with 12 o'clock at 0.0s while preserving exact escapement & gear meshing.
+    const screwLeadSec = config.nodes.cam_56 ? 5 : 0;
+    const state = solveCalibre2160(
+      this.seconds + screwLeadSec, config, this.rotor, this.velocity, this.offset - screwLeadSec,
+    );
     const cage = state.cageAngleRad + referenceSeconds * turn / 60;
+    if (screwLeadSec) {
+      state.cageAngleDeg += screwLeadSec * 6;
+      state.cageAngleRad += screwLeadSec * turn / 60;
+      const normDeg = (((-state.cageAngleDeg) % 360) + 360) % 360;
+      state.smallSeconds = normDeg / 6;
+    }
     const minute = this.setting && !clock
       ? this.previousMinute - (this.offset - oldOffset + run) * turn / 3600
-      : cage / 60 - this.offset * turn / 3600;
+      : state.cageAngleRad / 60 + referenceSeconds * turn / 3600 - this.offset * turn / 3600;
     this.previousMinute = minute;
     const angles = windingAngles(this.arbor, this.rotor, this.crown, minute);
     const rpm: Record<string, number> = {};
