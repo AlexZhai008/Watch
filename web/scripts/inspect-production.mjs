@@ -41,7 +41,7 @@ try {
     return route.fulfill({path: file, contentType: mime[extname(file)]});
   });
   await page.goto('https://watch.test/', { waitUntil: 'domcontentloaded' });
-  await page.locator('.cover-photo img').evaluate(img => img.decode());
+  await page.locator('.cover-photo img.is-active').evaluate(img => img.decode());
   assert.equal(glbRequests, 0, 'the Cycles cover must not download the 3D assembly');
   await page.getByRole('link', { name: /探索机械结构/ }).click();
   await page.getByRole('status').filter({hasText:'正在载入完整腕表'}).waitFor();

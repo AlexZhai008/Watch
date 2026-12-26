@@ -9,15 +9,30 @@ const views = [
   ['detail', '陀飞轮微距'],
   ['movement', '机芯微距'],
 ];
+const display = (id: string) => './assets/atelier/V42-' + id + '.webp?v=4.2.2';
 const original = (id: string) => './assets/atelier/V42-' + id + '.png?v=4.2.1';
 
 export function CyclesCover({ view, onView }: { view: number; onView: (n: number) => void }) {
   const [zoomed, setZoomed] = useState(false);
+  const [ready, setReady] = useState<boolean[]>(() => views.map(() => false));
+  const [shown, setShown] = useState(view);
+  const [prev, setPrev] = useState(view);
   const [id, name] = views[view];
   const photo = useRef<HTMLButtonElement>(null);
   function select(n: number) {
     setZoomed(false);
     onView((n + views.length) % views.length);
+  }
+  useEffect(() => {
+    if (view !== shown && ready[view]) {
+      setPrev(shown);
+      setShown(view);
+    }
+  }, [view, shown, ready]);
+  function markReady(index: number, img: HTMLImageElement) {
+    const done = () => setReady(cur => (cur[index] ? cur : cur.map((v, i) => (i === index ? true : v))));
+    if (typeof img.decode === 'function') img.decode().then(done, done);
+    else done();
   }
   useEffect(() => {
     const navigate = (e: KeyboardEvent) => {
@@ -52,7 +67,7 @@ export function CyclesCover({ view, onView }: { view: number; onView: (n: number
       <nav className="cover-views" aria-label="Cycles 渲染视角">
         {views.map(([key, label], i) => (
           <button key={key} type="button" aria-pressed={i === view} onClick={() => select(i)}>
-            <img src={original(key)} alt="" fetchPriority={i === view ? 'high' : 'low'} />
+            <img src={display(key)} alt="" decoding="async" fetchPriority={i === view ? 'high' : 'low'} />
             {label}
           </button>
         ))}
@@ -66,7 +81,24 @@ export function CyclesCover({ view, onView }: { view: number; onView: (n: number
             setZoomed(!zoomed);
           }}
           onPointerMove={e => { if (zoomed) focusAt(e.clientX, e.clientY); }}>
-          <img key={id} src={original(id)} alt={'Traditionnelle Tourbillon · ' + name} fetchPriority="high" draggable={false} />
+          {views.map(([key, label], i) => {
+            const active = i === shown;
+            const under = i === prev && prev !== shown;
+            return (
+              <img
+                key={key}
+                src={display(key)}
+                alt={active ? 'Traditionnelle Tourbillon · ' + label : ''}
+                aria-hidden={!active}
+                className={active ? 'is-active' : under ? 'is-under' : undefined}
+                decoding={i === 0 ? 'sync' : 'async'}
+                fetchPriority={i === view ? 'high' : 'low'}
+                draggable={false}
+                ref={el => { if (el && !ready[i] && el.complete && el.naturalWidth > 0) markReady(i, el); }}
+                onLoad={e => markReady(i, e.currentTarget)}
+              />
+            );
+          })}
           <span>{zoomed ? <ZoomOut size={20} /> : <ZoomIn size={20} />}</span>
         </button>
         <div className="cover-caption">

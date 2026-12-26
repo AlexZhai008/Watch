@@ -38,13 +38,19 @@
 .cover-views button[aria-pressed=true] img, .cover-views button:hover img { opacity: 1; }
 .cover-frame { grid-area: 1 / 2 / 4 / 3; position: relative; overflow: hidden; background: #302929; }
 .cover .cover-photo { display: block; position: absolute; inset: 0; height: 100%; width: 100%; cursor: zoom-in; overflow: hidden; }
-.cover-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: var(--focus, center); transition: transform .32s ease; }
+.cover-photo img {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover;
+  transform-origin: var(--focus, center); opacity: 0; z-index: 0; pointer-events: none;
+  transition: opacity .2s ease, transform .32s ease;
+}
+.cover-photo img.is-under { opacity: 1; z-index: 1; transition: none; }
+.cover-photo img.is-active { opacity: 1; z-index: 2; }
 .cover-photo[aria-pressed=true] { cursor: zoom-out; touch-action: none; }
-.cover-photo[aria-pressed=true] img { transform: scale(2.2); }
+.cover-photo[aria-pressed=true] img.is-active { transform: scale(2.2); }
 .cover-photo span, .cover-caption button { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; }
-.cover-photo span { position: absolute; top: 4%; right: 5%; background: #221a1790; }
+.cover-photo span { position: absolute; top: 4%; right: 5%; z-index: 3; background: #221a1790; }
 .cover-caption {
-  position: absolute; inset: auto 0 0; padding: 8% 5% 4%; background: linear-gradient(transparent, #120c09bc);
+  position: absolute; inset: auto 0 0; z-index: 3; padding: 8% 5% 4%; background: linear-gradient(transparent, #120c09bc);
   display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: .06em; pointer-events: none;
 }
 .cover-caption span { margin-right: auto; }
